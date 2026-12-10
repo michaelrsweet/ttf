@@ -20,6 +20,16 @@ extern "C" {
 
 
 //
+// Constants...
+//
+
+#  define TTF_FONT_MAX_CHAR	0x110000// Maximum number of character values
+#  define TTF_FONT_MAX_GROUPS	65536	// Maximum number of sub-groups
+#  define TTF_FONT_MAX_KERNING	262144	// Maximum number of kerning pairs
+#  define TTF_FONT_MAX_NAMES	16777216// Maximum size of names table we support
+
+
+//
 // Types...
 //
 
