@@ -28,19 +28,20 @@
 #define TTF_OFF_post	0x706f7374	// PostScript information
 
 #define TTF_OFF_Unicode		0	// Unicode platform ID
-#define TTF_OFF_Unicode_Full_20	4	// Unicode 2.0 full repertoire
-#define TTF_OFF_Unicode_Variants 5	// Unicode with variation sequences
-#define TTF_OFF_Unicode_Full	6	// Unicode (any version) full repertoire
+#define TTF_OFF_Unicode_BMP	3	// Unicode 2.0 BMP only encoding ID
+#define TTF_OFF_Unicode_Full_20	4	// Unicode 2.0 full repertoire encoding ID
+#define TTF_OFF_Unicode_Variants 5	// Unicode with variation sequences encoding ID
+#define TTF_OFF_Unicode_Full	6	// Unicode (any version) full repertoire encoding ID
 
 #define TTF_OFF_Mac		1	// Macintosh platform ID
 #define TTF_OFF_Mac_Roman	0	// Macintosh Roman encoding ID
 #define TTF_OFF_Mac_USEnglish	0	// Macintosh US English language ID
 
 #define TTF_OFF_Windows		3	// Windows platform ID
+#define TTF_OFF_Windows_Symbol	0	// Windows symbol encoding ID
+#define TTF_OFF_Windows_BMP	1	// Windows UCS-2/BMP only encoding ID
+#define TTF_OFF_Windows_Full	10	// Windows UCS-4/full repertoire encoding ID
 #define TTF_OFF_Windows_English 9	// Windows English language ID base
-#define TTF_OFF_Windows_Symbol	0	// Windows symbol encoding
-#define TTF_OFF_Windows_UCS2	1	// Windows UCS-2 encoding
-#define TTF_OFF_Windows_UCS4	10	// Windows UCS-4 encoding
 
 #define TTF_OFF_Copyright	0	// Copyright naming string
 #define TTF_OFF_FontFamily	1	// Font family naming string ("Arial")
@@ -936,13 +937,13 @@ copy_name(ttf_t    *font,		// I - Font
         continue;
       }
 
-      if (name->platform_id == TTF_OFF_Windows && name->encoding_id == TTF_OFF_Windows_UCS2)
+      if (name->platform_id == TTF_OFF_Windows && name->encoding_id == TTF_OFF_Windows_BMP)
       {
         storptr = (char *)font->names.storage + name->offset;
         chars   = name->length / 2;
         bpc     = 2;
       }
-      else if (name->platform_id == TTF_OFF_Windows && name->encoding_id == TTF_OFF_Windows_UCS4)
+      else if (name->platform_id == TTF_OFF_Windows && name->encoding_id == TTF_OFF_Windows_Full)
       {
         storptr = (char *)font->names.storage + name->offset;
         chars   = name->length / 4;
@@ -976,7 +977,7 @@ copy_name(ttf_t    *font,		// I - Font
 	  else
 	    break;
 	}
-	else if (ch < 0x400)
+	else if (ch < 0x800)
 	{
 	  // Two byte UTF-8
 	  if (tempptr < (temp + sizeof(temp) - 2))
@@ -1536,22 +1537,22 @@ read_cmap(ttf_t *font)			// I - Font
 
     TTF_DEBUG("read_cmap: table[%d].platform_id=%d, encoding_id=%d, coffset=%u\n", i, platform_id, encoding_id, coffset);
 
-    if (platform_id == TTF_OFF_Unicode && (encoding_id == TTF_OFF_Unicode_Full_20 || encoding_id == TTF_OFF_Unicode_Full))
+    if (platform_id == TTF_OFF_Unicode && (encoding_id == TTF_OFF_Unicode_BMP || encoding_id == TTF_OFF_Unicode_Full_20 || encoding_id == TTF_OFF_Unicode_Full))
     {
-      if (unicode_offset == 0 || (unicode_version< 3 && encoding_id == TTF_OFF_Unicode_Full))
+      if (unicode_offset == 0 || (unicode_version < 3 && encoding_id == TTF_OFF_Unicode_Full_20) || (unicode_version < 4 && encoding_id == TTF_OFF_Unicode_Full))
       {
         TTF_DEBUG("read_cmap: Possibly using table %d.\n", i);
         unicode_offset  = coffset;
-        unicode_version = encoding_id == TTF_OFF_Unicode_Full_20 ? 2 : 3;
+        unicode_version = encoding_id == TTF_OFF_Unicode_BMP ? 2 : encoding_id == TTF_OFF_Unicode_Full_20 ? 3 : 4;
       }
     }
-    else if (platform_id == TTF_OFF_Windows && (encoding_id == TTF_OFF_Windows_UCS2 || encoding_id == TTF_OFF_Windows_UCS4))
+    else if (platform_id == TTF_OFF_Windows && (encoding_id == TTF_OFF_Windows_BMP || encoding_id == TTF_OFF_Windows_Full))
     {
-      if (unicode_offset == 0 || (unicode_version < 3 && encoding_id == TTF_OFF_Windows_UCS4))
+      if (unicode_offset == 0 || (unicode_version < 4 && encoding_id == TTF_OFF_Windows_Full))
       {
         TTF_DEBUG("read_cmap: Possibly using table %d.\n", i);
         unicode_offset  = coffset;
-        unicode_version = encoding_id == TTF_OFF_Windows_UCS2 ? 2 : 3;
+        unicode_version = encoding_id == TTF_OFF_Windows_BMP ? 2 : 4;
       }
     }
     else if (platform_id == TTF_OFF_Mac && encoding_id == TTF_OFF_Mac_Roman)
