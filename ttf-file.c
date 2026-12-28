@@ -1791,6 +1791,51 @@ read_cmap(ttf_t *font)			// I - Font
         }
         break;
 
+    case 6 :
+        {
+          // Format 6: Trimmed table mapping
+          //
+          // A simple linear map: start character, number of characters, and
+          // glyph indices.
+          unsigned	firstCode,	// First character code
+			entryCount;	// Number of glyphs
+
+	  if (read_ushort(font) == 0)
+	  {
+	    errorf(font, "Unable to read cmap format 6 table length at offset %u.", coffset);
+	    return (false);
+	  }
+
+          /*languageCode*/ read_ushort(font);
+	  firstCode      = read_ushort(font);
+	  entryCount     = read_ushort(font);
+
+	  // Allocate space for the uncompressed cmap table...
+	  font->num_cmap = firstCode + entryCount;
+          TTF_DEBUG("read_cmap: num_cmap=%u\n", (unsigned)font->num_cmap);
+          if (font->num_cmap == 0)
+          {
+	    errorf(font, "Invalid cmap format 6 table with %u characters.", (unsigned)font->num_cmap);
+	    return (false);
+          }
+
+	  font->cmap = cmapptr = (int *)malloc(font->num_cmap * sizeof(int));
+
+	  if (!font->cmap)
+          {
+            errorf(font, "Unable to allocate memory for cmap.");
+            return (false);
+	  }
+
+	  memset(cmapptr, -1, font->num_cmap * sizeof(int));
+
+	  // Now loop through the groups and assign glyph indices from the
+	  // array...
+	  for (cmapptr += firstCode; entryCount > 0; cmapptr ++, entryCount --)
+	    *cmapptr = read_ushort(font);
+        }
+        break;
+
     case 12 :
 	{
 	  // Format 12: Segmented coverage
@@ -1998,6 +2043,16 @@ read_cmap(ttf_t *font)			// I - Font
   {
     if (cmapptr[i] >= 0 || cmapptr[i + 1] >= 0 || cmapptr[i + 2] >= 0 || cmapptr[i + 3] >= 0 || cmapptr[i + 4] >= 0 || cmapptr[i + 5] >= 0 || cmapptr[i + 6] >= 0 || cmapptr[i + 7] >= 0)
       TTF_DEBUG("read_cmap; cmap[%06X]: %6d %6d %6d %6d %6d %6d %6d %6d\n", i, cmapptr[i], cmapptr[i + 1], cmapptr[i + 2], cmapptr[i + 3], cmapptr[i + 4], cmapptr[i + 5], cmapptr[i + 6], cmapptr[i + 7]);
+  }
+  if (i < (int)font->num_cmap)
+  {
+    TTF_DEBUG("read_cmap; cmap[%06X]:", i);
+    while (i < (int)font->num_cmap)
+    {
+      TTF_DEBUG(" %6d", cmapptr[i]);
+      i ++;
+    }
+    TTF_DEBUG("\n");
   }
 #endif // DEBUG
 
