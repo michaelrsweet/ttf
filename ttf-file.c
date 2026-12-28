@@ -9,6 +9,7 @@
 // information.
 //
 
+#define DEBUG 1
 #include "ttf-private.h"
 
 
@@ -1465,7 +1466,8 @@ read_cmap(ttf_t *font)			// I - Font
 		coffset = 0,		// Offset to cmap data
 		roman_offset = 0,	// MacRoman offset
 		symbol_offset = 0,	// Symbol offset
-		unicode_offset = 0;	// Unicode offset
+		unicode_offset = 0,	// Unicode offset
+		unicode_version = 0;	// Unicode version
   int		*cmapptr;		// Pointer into cmap
 #if 0
   const int	*unimap = NULL;		// Unicode character map, if any
@@ -1536,48 +1538,49 @@ read_cmap(ttf_t *font)			// I - Font
 
     if (platform_id == TTF_OFF_Unicode && encoding_id != TTF_OFF_Unicode_Variants)
     {
-      if (encoding_id == TTF_OFF_Unicode_Full || encoding_id == TTF_OFF_Unicode_Full_20)
-        break;
-
-      if (unicode_offset == 0)
-        unicode_offset = coffset;
+      if (unicode_offset == 0 || (unicode_version == 2 && encoding_id == TTF_OFF_Unicode_Full))
+      {
+        unicode_offset  = coffset;
+        unicode_version = encoding_id == TTF_OFF_Unicode_Full_20 ? 2 : 3;
+      }
     }
     else if (platform_id == TTF_OFF_Windows && (encoding_id == TTF_OFF_Windows_UCS2 || encoding_id == TTF_OFF_Windows_UCS4))
     {
-      if (encoding_id == TTF_OFF_Windows_UCS4)
-        break;
-
-      if (unicode_offset == 0)
-        unicode_offset = coffset;
+      if (unicode_offset == 0 || (unicode_version == 2 && encoding_id == TTF_OFF_Windows_UCS4))
+      {
+        unicode_offset  = coffset;
+        unicode_version = encoding_id == TTF_OFF_Windows_UCS2 ? 2 : 3;
+      }
     }
     else if (platform_id == TTF_OFF_Mac && encoding_id == TTF_OFF_Mac_Roman)
+    {
       roman_offset = coffset;
+    }
     else if (platform_id == TTF_OFF_Windows && encoding_id == TTF_OFF_Windows_Symbol)
+    {
       symbol_offset = coffset;
+    }
   }
 
-  if (i >= num_tables)
+  if (unicode_offset)
   {
-    if (unicode_offset)
-    {
-      TTF_DEBUG("read_cmap: Using Unicode/Windows BMP cmap table.\n");
-      coffset = unicode_offset;
-    }
-    else if (symbol_offset)
-    {
-      TTF_DEBUG("read_cmap: Using Windows Symbol cmap table.\n");
-      coffset = symbol_offset;
-    }
-    else if (roman_offset)
-    {
-      TTF_DEBUG("read_cmap: Using MacRoman cmap table.\n");
-      coffset = roman_offset;
-    }
-    else
-    {
-      errorf(font, "No usable cmap table.");
-      return (false);
-    }
+    TTF_DEBUG("read_cmap: Using Unicode/Windows BMP cmap table.\n");
+    coffset = unicode_offset;
+  }
+  else if (symbol_offset)
+  {
+    TTF_DEBUG("read_cmap: Using Windows Symbol cmap table.\n");
+    coffset = symbol_offset;
+  }
+  else if (roman_offset)
+  {
+    TTF_DEBUG("read_cmap: Using MacRoman cmap table.\n");
+    coffset = roman_offset;
+  }
+  else
+  {
+    errorf(font, "No usable cmap table.");
+    return (false);
   }
 
   if ((length = seek_table(font, TTF_OFF_cmap, coffset, true)) == 0)
