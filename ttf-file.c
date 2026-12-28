@@ -1994,10 +1994,10 @@ read_cmap(ttf_t *font)			// I - Font
 
 #ifdef DEBUG
   cmapptr = font->cmap;
-  for (i = 0; i < (int)font->num_cmap && i < 127; i ++)
+  for (i = 0; i < (int)(font->num_cmap - 8); i += 8)
   {
-    if (cmapptr[i] >= 0)
-      TTF_DEBUG("read_cmap; cmap[%d]=%d\n", i, cmapptr[i]);
+    if (cmapptr[i] >= 0 || cmapptr[i + 1] >= 0 || cmapptr[i + 2] >= 0 || cmapptr[i + 3] >= 0 || cmapptr[i + 4] >= 0 || cmapptr[i + 5] >= 0 || cmapptr[i + 6] >= 0 || cmapptr[i + 7] >= 0)
+      TTF_DEBUG("read_cmap; cmap[%06X]: %6d %6d %6d %6d %6d %6d %6d %6d\n", i, cmapptr[i], cmapptr[i + 1], cmapptr[i + 2], cmapptr[i + 3], cmapptr[i + 4], cmapptr[i + 5], cmapptr[i + 6], cmapptr[i + 7]);
   }
 #endif // DEBUG
 
