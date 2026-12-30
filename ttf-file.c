@@ -376,6 +376,21 @@ ttfCreateData(const void   *data,	// I - Buffer
 
 
 //
+// 'ttfCreateSubset()' - Create a subset of a font containing the glyph set.
+//
+
+ttf_t *					// O - Subset font or `NULL` on error
+ttfCreateSubset(ttf_t          *ttf,	// I - Base font
+                ttf_glyphset_t *g)	// I - Characters we need
+{
+  (void)ttf;
+  (void)g;
+
+  return (NULL);
+}
+
+
+//
 // 'ttfDelete()' - Free all memory used for a font family object.
 //
 
@@ -496,6 +511,29 @@ const char *				// O - Copyright text
 ttfGetCopyright(ttf_t *font)		// I - Font
 {
   return (font ? font->copyright : NULL);
+}
+
+
+//
+// 'ttfGetData()' - Get the in-memory data for a font, if any.
+//
+
+const void *				// O - Data buffer or `NULL` if none
+ttfGetData(ttf_t  *font,		// I - Font
+           size_t *data_size)		// O - Size of data
+{
+  if (font && font->data)
+  {
+    if (data_size)
+      *data_size = font->data_size;
+
+    return (font->data);
+  }
+
+  if (data_size)
+    *data_size = 0;
+
+  return (NULL);
 }
 
 

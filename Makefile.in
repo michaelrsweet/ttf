@@ -87,7 +87,8 @@ HEADERS		=	\
 			ttf.h
 LIBOBJS		=	\
 			ttf-cache.o \
-			ttf-file.o
+			ttf-file.o \
+			ttf-set.o
 OBJS		=	\
 			$(LIBOBJS) \
 			testttf.o

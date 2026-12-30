@@ -94,4 +94,16 @@ typedef __int64 ssize_t;		// POSIX type not present on Windows... @private@
 #  else
 #    define TTF_FORMAT_ARGS(a,b)
 #  endif // __has_extension || __GNUC__
+
+
+//
+// Private types...
+//
+
+struct _ttf_glyphset_s			// Private glyph set structure
+{
+  uint8_t set[TTF_FONT_MAX_CHAR / 8];	// Bitmask of Unicode code points
+};
+
+
 #endif // !TTF_PRIVATE_H
