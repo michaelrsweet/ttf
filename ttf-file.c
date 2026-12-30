@@ -16,16 +16,41 @@
 // TTF/OFF tag constants...
 //
 
-#define TTF_OFF_bhed	0x62686564	// Bitmap font header
-#define TTF_OFF_cmap	0x636d6170	// Character to glyph mapping
-#define TTF_OFF_head	0x68656164	// Font header
-#define TTF_OFF_hhea	0x68686561	// Horizontal header
-#define TTF_OFF_hmtx	0x686d7478	// Horizontal metrics
-#define TTF_OFF_kern	0x6b65726e	// Kerning tables
-#define TTF_OFF_maxp	0x6d617870	// Maximum profile
-#define TTF_OFF_name	0x6e616d65	// Naming table
-#define TTF_OFF_OS_2	0x4f532f32	// OS/2 and Windows specific metrics
-#define TTF_OFF_post	0x706f7374	// PostScript information
+#define TTF_OFF_avar	0x61766172	// Axis Variations Table (TBD)
+#define TTF_OFF_BASE	0x42415345	// Baseline Table (TBD, updated for subsets)
+#define TTF_OFF_bhed	0x62686564	// Bitmap font header (not included for subsets)
+#define TTF_OFF_cmap	0x636d6170	// Character to glyph mapping (REQ)
+#define TTF_OFF_COLR	0x434f4c52	// Color Table
+#define TTF_OFF_CPAL	0x4350414c	// Color Palette Table
+#define TTF_OFF_cvar	0x63766172	// CVT Variations Table
+#define TTF_OFF_cvt	0x63767420	// Control Value Table (REQ)
+#define TTF_OFF_fpgm	0x6670676d	// Font Program (REQ)
+#define TTF_OFF_fvar	0x66766172	// Font Variations Table
+#define TTF_OFF_gasp	0x67617370	// Grid-fitting and Scan-conversion Procedure Table (TBD)
+#define TTF_OFF_GDEF	0x47444546	// Glyph Definition Table (TBD, updated for subsets)
+#define TTF_OFF_glyf	0x676c7966	// Glyph Table (REQ, updated for subsets)
+#define TTF_OFF_GPOS	0x47504f53	// Glyph Positioning Table (TBD, updated for subsets)
+#define TTF_OFF_GSUB	0x47535542	// Glyph Substitution Table (TBD, updated for subsets)
+#define TTF_OFF_gvar	0x67776172	// Glyph Variations Table (updated for subsets)
+#define TTF_OFF_hdmx	0x68646d78	// Horizontal Device Metrics (TBD, updated for subsets)
+#define TTF_OFF_head	0x68656164	// Font Header Table (REQ, updated "indexToLocFormat" for subsets)
+#define TTF_OFF_hhea	0x68686561	// Horizontal Header Table (REQ)
+#define TTF_OFF_hmtx	0x686d7478	// Horizontal Metrics Table (REQ, updated for subsets)
+#define TTF_OFF_HVAR	0x48564152	// Horizontal Metrics Variations Table (updated for subsets)
+#define TTF_OFF_kern	0x6b65726e	// Kerning (not included for subsets)
+#define TTF_OFF_loca	0x6c6f6361	// Index to Location (REQ, updated for subsets)
+#define TTF_OFF_maxp	0x6d617870	// Maximum Profile (REQ)
+#define TTF_OFF_meta	0x6d657461	// Metadata Table
+#define TTF_OFF_MVAR	0x4d564152	// Metrics Variations Table
+#define TTF_OFF_name	0x6e616d65	// Naming Table (REQ)
+#define TTF_OFF_OS_2	0x4f532f32	// OS/2 and Windows Metrics Table
+#define TTF_OFF_post	0x706f7374	// PostScript Table (REQ, informational)
+#define TTF_OFF_prep	0x70726570	// Control Value Program (REQ)
+#define TTF_OFF_STAT	0x53544154	// Style Attributes Table (TBD)
+#define TTF_OFF_VDMX	0x56444d58	// Vertical Device Metrics (FUTURE, updated for subsets)
+#define TTF_OFF_vhea	0x76686561	// Vertical Header Table (FUTURE)
+#define TTF_OFF_vmtx	0x766d7478	// Vertical Metrics Table (FUTURE, updated for subsets)
+#define TTF_OFF_VVAR	0x56564152	// Vertical Metrics Variations Table (FUTURE)
 
 #define TTF_OFF_Unicode		0	// Unicode platform ID
 #define TTF_OFF_Unicode_BMP	3	// Unicode 2.0 BMP only encoding ID
@@ -78,7 +103,8 @@ typedef struct _ttf_off_dir_s		// OFF/TTF directory entry
 
 typedef struct _ttf_off_table_s		// OFF/TTF offset table
 {
-  int		num_entries;		// Number of table entries
+  size_t	alloc_entries,		// Allocated table entries
+		num_entries;		// Number of table entries
   _ttf_off_dir_t *entries;		// Table entries
 } _ttf_off_table_t;
 
@@ -117,6 +143,7 @@ struct _ttf_s
   size_t	idx;			// Font number in file
   ttf_err_cb_t	err_cb;			// Error callback, if any
   void		*err_cbdata;		// Error callback data
+  unsigned	fversion;		// File version (sfntVersion) value
   _ttf_off_table_t table;		// Offset table
   _ttf_off_names_t names;		// Names
   size_t	num_fonts;		// Number of fonts in this file
@@ -214,11 +241,21 @@ typedef struct _ttf_off_post_s		// PostScript information
   unsigned	isFixedPitch;		// Fixed-width font?
 } _ttf_off_post_t;
 
+typedef struct _ttf_subset_s		// Subset output buffer
+{
+  _ttf_off_table_t table;		// Tag table
+  size_t	header_size,		// Size of file header and tag table
+		data_size,		// Current size of subset data
+		data_alloc;		// Allocated size of subset data
+  uint8_t	*data;			// Subset data
+} _ttf_subset_t;
+
 
 //
 // Local functions...
 //
 
+static bool	add_table(_ttf_off_table_t *t, unsigned tag, unsigned checksum, unsigned offset, unsigned length);
 static int	compare_kerning(_ttf_kerning_t *a, _ttf_kerning_t *b);
 static char	*copy_name(ttf_t *font, unsigned name_id);
 static ttf_t	*create_font(const char *filename, const void *data, size_t datasize, size_t idx, ttf_err_cb_t err_cb, void *err_cbdata);
@@ -921,6 +958,41 @@ bool					// O - `true` if fixed pitch, `false` otherwise
 ttfIsFixedPitch(ttf_t *font)		// I - Font
 {
   return (font ? font->is_fixed : false);
+}
+
+
+//
+// 'add_table()' - Add a table entry.
+//
+
+static bool				// O - `true` on success, `false` on error
+add_table(_ttf_off_table_t *t,		// I - Table
+          unsigned         tag,		// I - Tag
+          unsigned         checksum,	// I - Checksum
+          unsigned         offset,	// I - Offset in file
+          unsigned         length)	// I - Length in bytes
+{
+  _ttf_off_dir_t *current;		// Current table entry
+
+
+  if (t->num_entries >= t->alloc_entries)
+  {
+    if ((current = (_ttf_off_dir_t *)realloc(t->entries, (t->alloc_entries + 16) * sizeof(_ttf_off_dir_t))) == NULL)
+      return (false);
+
+    t->entries       = current;
+    t->alloc_entries += 16;
+  }
+
+  current           = t->entries + t->num_entries;
+  current->tag      = tag;
+  current->checksum = checksum;
+  current->offset   = offset;
+  current->length   = length;
+
+  t->num_entries ++;
+
+  return (true);
 }
 
 
@@ -2564,9 +2636,9 @@ read_short(ttf_t *font)			// I - Font
 static bool				// O - `true` on success, `false` on error
 read_table(ttf_t  *font)		// I - Font
 {
-  int		i;			// Looping var
+  int		i,			// Looping var
+		num_entries;		// Number of table entries
   unsigned	temp;			// Temporary value
-  _ttf_off_dir_t *current;		// Current table entry
 
 
   // Read the table header:
@@ -2637,13 +2709,13 @@ read_table(ttf_t  *font)		// I - Font
   }
 
   // numTables
-  if ((font->table.num_entries = read_ushort(font)) <= 0)
+  if ((num_entries = read_ushort(font)) <= 0)
   {
     errorf(font, "Unable to read font tables.");
     return (false);
   }
 
-  TTF_DEBUG("read_table: num_entries=%u\n", (unsigned)font->table.num_entries);
+  TTF_DEBUG("read_table: num_entries=%d\n", num_entries);
 
   // searchRange
   if (read_ushort(font) < 0)
@@ -2670,20 +2742,20 @@ read_table(ttf_t  *font)		// I - Font
   * Read the table entries...
   */
 
-  if ((font->table.entries = calloc((size_t)font->table.num_entries, sizeof(_ttf_off_dir_t))) == NULL)
+  for (i = 0; i < num_entries; i ++)
   {
-    errorf(font, "Unable to allocate memory for font tables.");
-    return (false);
-  }
+    unsigned tag      = read_ulong(font);
+    unsigned checksum = read_ulong(font);
+    unsigned offset   = read_ulong(font);
+    unsigned length   = read_ulong(font);
 
-  for (i = font->table.num_entries, current = font->table.entries; i > 0; i --, current ++)
-  {
-    current->tag      = read_ulong(font);
-    current->checksum = read_ulong(font);
-    current->offset   = read_ulong(font);
-    current->length   = read_ulong(font);
+    TTF_DEBUG("read_table: [%d] tag='%c%c%c%c' checksum=%u offset=%u length=%u\n", i, (tag >> 24) & 255, (tag >> 16) & 255, (tag >> 8) & 255, tag & 255, checksum, offset, length);
 
-    TTF_DEBUG("read_table: [%d] tag='%c%c%c%c' checksum=%u offset=%u length=%u\n", font->table.num_entries - i, (current->tag >> 24) & 255, (current->tag >> 16) & 255, (current->tag >> 8) & 255, current->tag & 255, current->checksum, current->offset, current->length);
+    if (!add_table(&font->table, tag, checksum, offset, length))
+    {
+      errorf(font, "Unable to allocate memory for font tables.");
+      return (false);
+    }
   }
 
   return (true);
