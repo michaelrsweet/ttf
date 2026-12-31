@@ -24,6 +24,7 @@ extern "C" {
 //
 
 #  define TTF_FONT_MAX_CHAR	0x110000// Maximum number of character values
+#  define TTF_FONT_MAX_GLYPHS	65536	// Maximum number of glyphs in a font
 #  define TTF_FONT_MAX_GROUPS	65536	// Maximum number of sub-groups
 #  define TTF_FONT_MAX_KERNING	262144	// Maximum number of kerning pairs
 #  define TTF_FONT_MAX_NAMES	16777216// Maximum size of names table we support
@@ -141,6 +142,7 @@ extern void		ttfDelete(ttf_t *font);
 
 extern int		ttfGetAscent(ttf_t *font);
 extern ttf_rect_t	*ttfGetBounds(ttf_t *font, ttf_rect_t *bounds);
+extern const int	*ttfGetCIDs(ttf_t *font, size_t *num_cids);
 extern const int	*ttfGetCMap(ttf_t *font, size_t *num_cmap);
 extern int		ttfGetCapHeight(ttf_t *font);
 extern const char	*ttfGetCopyright(ttf_t *font);
@@ -165,12 +167,15 @@ extern int		ttfGetXHeight(ttf_t *font);
 
 extern bool		ttfGlyphsetAdd(ttf_glyphset_t *res, ttf_glyphset_t *a, ttf_glyphset_t *b);
 extern void		ttfGlyphsetAddChars(ttf_glyphset_t *g, const char *s);
+extern void		ttfGlyphsetAddGlyph(ttf_glyphset_t *g, int gid);
+extern void		ttfGlyphsetClear(ttf_glyphset_t *g);
 extern ttf_glyphset_t	*ttfGlyphsetCopy(ttf_glyphset_t *g);
 extern ttf_glyphset_t	*ttfGlyphsetCreate(ttf_t *font);
 extern void		ttfGlyphsetDelete(ttf_glyphset_t *g);
 extern bool		ttfGlyphsetIntersect(ttf_glyphset_t *res, ttf_glyphset_t *a, ttf_glyphset_t *b);
 extern bool		ttfGlyphsetIsEmpty(ttf_glyphset_t *g);
 extern bool		ttfGlyphsetIsEqual(ttf_glyphset_t *a, ttf_glyphset_t *b);
+extern bool		ttfGlyphsetIsPresent(ttf_glyphset_t *g, int gid);
 extern bool		ttfGlyphsetRemove(ttf_glyphset_t *res, ttf_glyphset_t *a, ttf_glyphset_t *b);
 
 extern bool		ttfIsFixedPitch(ttf_t *font);

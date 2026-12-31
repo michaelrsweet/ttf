@@ -32,7 +32,7 @@ ttfGlyphsetAdd(ttf_glyphset_t *res,	// O - Result set
   size_t	count;			// Counter
 
 
-  if (!res || !a || !b)
+  if (!res || !a || !b || a->font != b->font || a->font != res->font)
     return (false);
 
   for (count = sizeof(res->set), rptr = res->set, aptr = a->set, bptr = b->set; count > 0; count --, rptr ++, aptr ++, bptr ++)
@@ -40,6 +40,16 @@ ttfGlyphsetAdd(ttf_glyphset_t *res,	// O - Result set
     if ((*rptr = *aptr | *bptr) != 0)
       ret = true;
   }
+
+  if (a->min_gid >= 0 && (a->min_gid < b->min_gid || b->min_gid < 0))
+    res->min_gid = a->min_gid;
+  else
+    res->min_gid = b->min_gid;
+
+  if (a->max_gid > b->max_gid)
+    res->max_gid = a->max_gid;
+  else
+    res->max_gid = b->max_gid;
 
   return (ret);
 }
@@ -53,11 +63,18 @@ void
 ttfGlyphsetAddChars(ttf_glyphset_t *g,	// I - Glyph set
                     const char     *s)	// I - UTF-8 string of characters
 {
-  int	ch;				// Current character
+  int		ch,			// Current character
+		maxch,			// Maximum character
+		gid;			// Current glyph ID
+  const int	*cmap;			// CMap entries
+  size_t	num_cmap;		// Number of CMap entries
 
 
   if (!g || !s)
     return;
+
+  maxch = ttfGetMaxChar(g->font);
+  cmap  = ttfGetCMap(g->font, &num_cmap);
 
   while (*s)
   {
@@ -90,8 +107,46 @@ ttfGlyphsetAddChars(ttf_glyphset_t *g,	// I - Glyph set
       return;
     }
 
-    if (ch < TTF_FONT_MAX_CHAR)
-      g->set[ch / 8] |= 128 >> (ch & 7);
+    if (ch < maxch && (gid = cmap[ch]) >= 0)
+      ttfGlyphsetAddGlyph(g, gid);
+  }
+}
+
+
+//
+// 'ttfGlyphsetAddGlyph()' - Add a single glyph ID to a set.
+//
+
+void
+ttfGlyphsetAddGlyph(ttf_glyphset_t *g,	// I - Glyph set
+                    int            gid)	// I - Glyph ID (starts at 0)
+{
+  if (g && gid >= 0 && gid < TTF_FONT_MAX_GLYPHS)
+  {
+    g->set[gid / 8] |= 128 >> (gid & 7);
+
+    if (g->min_gid < 0 || g->min_gid > gid)
+      g->min_gid = gid;
+
+    if (g->max_gid < 0 || g->max_gid < gid)
+      g->max_gid = gid;
+  }
+}
+
+
+//
+// 'ttfGlyphsetClear()' - Clear a glyph set.
+//
+
+void
+ttfGlyphsetClear(ttf_glyphset_t *g)	// I - Glyph set
+{
+  if (g)
+  {
+    memset(g->set, 0, sizeof(g->set));
+
+    g->min_gid = -1;
+    g->max_gid = -1;
   }
 }
 
@@ -114,34 +169,23 @@ ttfGlyphsetCopy(ttf_glyphset_t *g)	// I - Original glyph set
 
 
 //
-// 'ttfGlyphsetCreate()' - Create a new (possibly empty) glyph set.
+// 'ttfGlyphsetCreate()' - Create an empty glyph set for the specified font.
 //
-// This function creates a new glyph set.  If "font" is not `NULL`, the new set
-// is initialized to the set of characters provided by the font.  Otherwise the
-// set will be empty.
+// This function creates a new empty glyph set for "font".
 //
 
 ttf_glyphset_t *			// O - New glyph set
-ttfGlyphsetCreate(ttf_t *font)		// I - Font or `NULL` for empty set
+ttfGlyphsetCreate(ttf_t *font)		// I - Font
 {
-  size_t		i,		// Looping var
-			num_cmap;	// Number of CMap entries
-  const int		*cmap;		// CMap entries
   ttf_glyphset_t	*g;		// New glyph set
 
 
   // Allocate a new (zeroed) set...
   if ((g = calloc(1, sizeof(ttf_glyphset_t))) != NULL)
   {
-    if ((cmap = ttfGetCMap(font, &num_cmap)) != NULL)
-    {
-      // Set each of the CIDs that are present in the font...
-      for (i = 0; i < num_cmap; i ++)
-      {
-        if (cmap[i] >= 0)
-          g->set[i / 8] |= 128 >> (i & 7);
-      }
-    }
+    g->font      = font;
+    g->min_gid = -1;
+    g->max_gid = -1;
   }
 
   return (g);
@@ -180,13 +224,31 @@ ttfGlyphsetIntersect(
   size_t	count;			// Counter
 
 
-  if (!res || !a || !b)
+  if (!res || !a || !b || a->font != b->font || a->font != res->font)
     return (false);
 
   for (count = sizeof(res->set), rptr = res->set, aptr = a->set, bptr = b->set; count > 0; count --, rptr ++, aptr ++, bptr ++)
   {
     if ((*rptr = *aptr & *bptr) != 0)
       ret = true;
+  }
+
+  if (ttfGlyphsetIsEmpty(res))
+  {
+    res->min_gid = -1;
+    res->max_gid = -1;
+  }
+  else
+  {
+    if (a->min_gid > b->min_gid)
+      res->min_gid = a->min_gid;
+    else
+      res->min_gid = b->min_gid;
+
+    if (a->max_gid < b->max_gid)
+      res->max_gid = a->max_gid;
+    else
+      res->max_gid = b->max_gid;
   }
 
   return (ret);
@@ -215,10 +277,26 @@ bool					// O - `true` if equal, `false` if not equal
 ttfGlyphsetIsEqual(ttf_glyphset_t *a,	// I - First set
                    ttf_glyphset_t *b)	// I - Second set
 {
-  if (a && b)
+  if (a && b && a->font == b->font)
     return (!memcmp(a, b, sizeof(ttf_glyphset_t)));
   else
     return (false);
+}
+
+
+//
+// 'ttfGlyphsetIsPresent()' - Return whether a glyph ID is present in a set.
+//
+
+bool					// O - `true` if glyph is in the set, `false` otherwise
+ttfGlyphsetIsPresent(
+    ttf_glyphset_t *g,			// I - Glyph set
+    int            gid)			// I - Glyph ID/number starting at 0
+{
+  if (!g || g->min_gid < 0 || gid < 0 || gid >= TTF_FONT_MAX_GLYPHS)
+    return (false);
+
+  return ((g->set[gid / 8] & (128 >> (gid & 7))) != 0);
 }
 
 
@@ -238,17 +316,54 @@ ttfGlyphsetRemove(ttf_glyphset_t *res,	// O - Result
   bool		ret = false;		// Return value
   uint8_t	*rptr,			// Pointer into result
 		*aptr,			// Pointer into first set
-		*bptr;			// Pointer info second set
-  size_t	count;			// Counter
+		*bptr,			// Pointer info second set
+		bit;			// Bit in
+  int		count;			// Counter
 
 
-  if (!res || !a || !b)
+  if (!res || !a || !b || a->font != b->font || a->font != res->font)
     return (false);
 
-  for (count = sizeof(res->set), rptr = res->set, aptr = a->set, bptr = b->set; count > 0; count --, rptr ++, aptr ++, bptr ++)
+  for (count = (int)sizeof(res->set), rptr = res->set, aptr = a->set, bptr = b->set; count > 0; count --, rptr ++, aptr ++, bptr ++)
   {
     if ((*rptr = *aptr | ~*bptr) != 0)
       ret = true;
+  }
+
+  if (ttfGlyphsetIsEmpty(res))
+  {
+    // Empty set, no min/max...
+    res->min_gid = -1;
+    res->max_gid = -1;
+  }
+  else
+  {
+    // Find min/max...
+    for (count = 0, rptr = res->set; count < (int)sizeof(res->set); count ++, rptr ++)
+    {
+      if (*rptr)
+        break;
+    }
+
+    res->min_gid = 8 * count;
+    for (bit = 128, count = 8; count > 0; count --, bit /= 2, res->min_gid ++)
+    {
+      if (*rptr & bit)
+        break;
+    }
+
+    for (count = (int)sizeof(res->set), rptr = res->set + sizeof(res->set) - 1; count > 0; count --, rptr --)
+    {
+      if (*rptr)
+        break;
+    }
+
+    res->max_gid = 8 * count - 1;
+    for (bit = 1, count = 8; count > 0; count --, bit *= 2, res->max_gid --)
+    {
+      if (*rptr & bit)
+        break;
+    }
   }
 
   return (ret);

@@ -102,7 +102,11 @@ typedef __int64 ssize_t;		// POSIX type not present on Windows... @private@
 
 struct _ttf_glyphset_s			// Private glyph set structure
 {
-  uint8_t set[TTF_FONT_MAX_CHAR / 8];	// Bitmask of Unicode code points
+  ttf_t		*font;			// Font associated with glyphs
+  int		min_gid,		// Minimum glyph ID
+		max_gid;		// Maximum glyph ID
+  uint8_t	set[TTF_FONT_MAX_GLYPHS / 8];
+					// Bitmask of glyphs
 };
 
 
