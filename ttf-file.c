@@ -269,7 +269,7 @@ typedef struct _ttf_subset_s		// Subset output buffer
   char		postscript_name[1024];	// Subset PostScript name
   _ttf_off_table_t table;		// Tag table
   size_t	num_subset;		// Number of subset glyphs
-  uint16_t	*base_to_subset;	// Base to subset glyph ID lookup table
+  int		*base_to_subset;	// Base to subset glyph ID lookup table
   uint16_t	*subset_to_base;	// Subset to base glyph ID lookup table
   size_t	header_size,		// Size of file header and tag table
 		data_size,		// Current size of subset data
@@ -3266,8 +3266,10 @@ update_glyphset(_ttf_subset_t  *sub,	// I - Subset buffer
   // OK, now we known which glyphs we need to include, build mapping tables...
   sub->num_subset = num_subset;
 
-  if ((sub->base_to_subset = calloc(g->font->num_glyphs, sizeof(uint16_t))) == NULL)
+  if ((sub->base_to_subset = calloc(g->font->num_glyphs, sizeof(int))) == NULL)
     return (false);
+
+  memset(sub->base_to_subset, -1, g->font->num_glyphs * sizeof(int));
 
   if ((sub->subset_to_base = calloc(num_subset, sizeof(uint16_t))) == NULL)
     return (false);
@@ -3357,10 +3359,112 @@ static bool				// O - `true` on success, `false` on error
 write_cmap(ttf_t         *font,		// I - Base font
            _ttf_subset_t *sub)		// I - Subset buffer
 {
-  (void)font;
-  (void)sub;
+  bool		status = true;		// Write status
+  size_t	i, j;			// Looping vars
+  unsigned	length,			// Length of cmap table
+		groups_length;		// Length of CMap groups
+  size_t	num_groups;		// Number of CMap groups
+  _ttf_off_cmap13_t *groups,		// CMap groups
+		*group;			// Current CMap group
+  size_t	num_cmap;		// Size of cmaps
+  const int	*base_cmap;		// CMap of base font
+  int		*sub_cmap;		// CMap of subset font
 
-  return (true);
+
+  // TODO: Choose a different cmap format that is a bit more efficient...
+
+  // Figure out which characters are part of this font...
+  if ((base_cmap = ttfGetCMap(font, &num_cmap)) == NULL)
+    return (false);
+
+  if ((sub_cmap = (int *)calloc(num_cmap, sizeof(int))) == NULL)
+    return (false);
+
+  for (i = 0; i < num_cmap; i ++)
+  {
+    if (base_cmap[i] < 0 || sub->base_to_subset[base_cmap[i]] < 0)
+    {
+      // Not in either font...
+      sub_cmap[i] = -1;
+    }
+    else
+    {
+      // Map the base font glyph to the subset font (there or not)...
+      sub_cmap[i] = sub->base_to_subset[base_cmap[i]];
+    }
+  }
+
+  // Now build the groups.  Worst case we have "num_subset" groups, so allocate
+  // the groups up front...
+  if ((groups = (_ttf_off_cmap13_t *)calloc(sub->num_subset, sizeof(_ttf_off_cmap13_t))) == NULL)
+  {
+    status = false;
+    goto done;
+  }
+
+  for (i = 0, num_groups = 0, group = groups; i < num_cmap; i ++)
+  {
+    if (sub_cmap[i] < 0)
+      continue;
+
+    for (j = i + 1; j < num_cmap; j ++)
+    {
+      if (sub_cmap[j] != (sub_cmap[j - 1]))
+      {
+        j --;
+        break;
+      }
+    }
+
+    if (num_groups >= sub->num_subset)
+    {
+      TTF_DEBUG("write_cmap: Too many groups, stopped at CID %u.\n", (unsigned)i);
+      status = false;
+      goto done;
+    }
+
+    group->startCharCode = i;
+    group->endCharCode   = j;
+    group->glyphID       = sub_cmap[i];
+
+    num_groups ++;
+    group ++;
+    i = j;
+  }
+
+  // Compute sizes...
+  groups_length = 16 + num_groups * 12;
+  length        = 12 + groups_length;
+
+  // Write a single cmap table for the subset font...
+  if (!add_tag(&sub->table, TTF_OFF_cmap, /*checksum*/0, sub->data_size, length))
+    return (false);
+
+  /* version */        status &= write_ushort(sub, 0);
+  /* numTables */      status &= write_ushort(sub, 1);
+  /* platformID */     status &= write_ushort(sub, TTF_OFF_Unicode);
+  /* encodingID */     status &= write_ushort(sub, TTF_OFF_Unicode_Full);
+  /* subtableOffset */ status &= write_ulong(sub, 12);
+
+  /* format */         status &= write_ushort(sub, 13);
+  /* reserved */       status &= write_ushort(sub, 0);
+  /* length */         status &= write_ulong(sub, groups_length);
+  /* language */       status &= write_ulong(sub, 0);
+  /* numGroups */      status &= write_ulong(sub, num_groups);
+
+  for (i = num_groups, group = groups; i > 0; i --, group ++)
+  {
+    /* startCharCode */ status &= write_ulong(sub, group->startCharCode);
+    /* endCharCode */   status &= write_ulong(sub, group->endCharCode);
+    /* glyphID */       status &= write_ulong(sub, group->glyphID);
+  }
+
+  done:
+
+  free(sub_cmap);
+  free(groups);
+
+  return (status);
 }
 
 
