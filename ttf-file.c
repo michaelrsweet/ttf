@@ -294,6 +294,7 @@ typedef struct _ttf_subset_s		// Subset output buffer
 static bool	add_tag(_ttf_off_table_t *t, unsigned tag, unsigned checksum, unsigned offset, unsigned length);
 static int	compare_kerning(_ttf_kerning_t *a, _ttf_kerning_t *b);
 static char	*copy_name(ttf_t *font, unsigned name_id);
+static bool	copy_subset(ttf_t *font, _ttf_subset_t *sub, size_t length);
 static bool	copy_tag(ttf_t *font, _ttf_subset_t *sub, unsigned tag);
 static ttf_t	*create_font(const char *filename, const void *data, size_t datasize, size_t idx, ttf_err_cb_t err_cb, void *err_cbdata);
 static void	errorf(ttf_t *font, const char *message, ...) TTF_FORMAT_ARGS(2,3);
@@ -327,9 +328,10 @@ static bool	write_hmtx(ttf_t *font, _ttf_subset_t *sub);
 static bool	write_loca(ttf_t *font, _ttf_subset_t *sub);
 static bool	write_maxp(ttf_t *font, _ttf_subset_t *sub);
 static bool	write_name(ttf_t *font, _ttf_subset_t *sub);
+static bool	write_short(_ttf_subset_t *sub, int value);
+static bool	write_subset(_ttf_subset_t *sub, const uint8_t *buffer, size_t bytes);
 static bool	write_ulong(_ttf_subset_t *sub, unsigned value);
 static bool	write_ushort(_ttf_subset_t *sub, unsigned value);
-static bool	write_subset(_ttf_subset_t *sub, const uint8_t *buffer, size_t bytes);
 
 
 //
@@ -1360,6 +1362,40 @@ copy_name(ttf_t    *font,		// I - Font
 
 
 //
+// 'copy_subset()' - Copy bytes from the base font to a subset.
+//
+
+static bool				// O - `true` on success, `false` on error
+copy_subset(ttf_t         *font,	// I - Base font
+            _ttf_subset_t *sub,		// I - Subset buffer
+            size_t        length)	// I - Number of bytes to copy
+{
+  uint8_t	buffer[2048];		// Copy buffer
+  size_t	bytes;			// Bytes read
+
+
+  // Copy bytes from the base font to the subset...
+  while (length > 0)
+  {
+    if (length > sizeof(buffer))
+      bytes = sizeof(buffer);
+    else
+      bytes = length;
+
+    if ((bytes = (font->read_cb)(font, buffer, bytes)) > 0)
+    {
+      if (!write_subset(sub, buffer, bytes))
+        return (false);
+    }
+
+    length -= bytes;
+  }
+
+  return (true);
+}
+
+
+//
 // 'copy_tag()' - Copy a tag from the base font to a subset.
 //
 
@@ -1368,37 +1404,19 @@ copy_tag(ttf_t         *font,		// I - Base font
          _ttf_subset_t *sub,		// I - Subset buffer
          unsigned      tag)		// I - Tag to copy
 {
-  uint8_t	buffer[2048];		// Copy buffer
-  size_t	bytes,			// Bytes read
-		remaining;		// Remaining bytes
+  size_t	length;			// Size of table
 
 
   // Find the original entry...
-  if ((remaining = seek_table(font, tag, /*offset*/0, /*required*/true)) == 0)
+  if ((length = seek_table(font, tag, /*offset*/0, /*required*/true)) == 0)
     return (false);
 
   // Add the tag to the subset's table...
-  if (!add_tag(&sub->table, tag, /* checksum */0, sub->data_size, remaining))
+  if (!add_tag(&sub->table, tag, /* checksum */0, sub->data_size, length))
     return (false);
 
   // Copy bytes from the base font to the subset...
-  while (remaining > 0)
-  {
-    if (remaining > sizeof(buffer))
-      bytes = sizeof(buffer);
-    else
-      bytes = remaining;
-
-    if ((bytes = (font->read_cb)(font, buffer, bytes)) > 0)
-    {
-      if (!write_subset(sub, buffer, bytes))
-        return (false);
-    }
-
-    remaining -= bytes;
-  }
-
-  return (true);
+  return (copy_subset(font, sub, length));
 }
 
 
@@ -2702,6 +2720,8 @@ read_loca(ttf_t *font)			// I - Font
     return (false);
   }
 
+  TTF_DEBUG("read_loca: num_glyphs=%u\n", (unsigned)font->num_glyphs);
+
   if ((font->glyph_loca = (unsigned *)calloc(font->num_glyphs + 1, sizeof(unsigned))) == NULL)
     return (false);
 
@@ -2709,13 +2729,19 @@ read_loca(ttf_t *font)			// I - Font
   {
     // Read 16-bit offsets
     for (i = 0; i <= font->num_glyphs; i ++)
+    {
       font->glyph_loca[i] = read_ushort(font) * 2;
+      TTF_DEBUG("read_loca: glyph_loca[%u] = %u\n", (unsigned)i, (unsigned)font->glyph_loca[i]);
+    }
   }
   else
   {
     // Read 32-bit offsets
     for (i = 0; i <= font->num_glyphs; i ++)
+    {
       font->glyph_loca[i] = read_ulong(font);
+      TTF_DEBUG("read_loca: glyph_loca[%u] = %u\n", (unsigned)i, (unsigned)font->glyph_loca[i]);
+    }
   }
 
   return (true);
@@ -3227,7 +3253,10 @@ update_glyphset(_ttf_subset_t  *sub,	// I - Subset buffer
       comp_gid   = read_ushort(g->font);
 
       if (comp_gid >= g->font->num_glyphs)
-	break;			// Bad glyph ID!
+      {
+        TTF_DEBUG("update_glyphset: Bad glyph ID %d referenced by %d.\n", comp_gid, gid);
+	break;
+      }
 
       if (comp_flags & TTF_OFF_compFlags_MORE_COMPONENTS)
       {
@@ -3510,10 +3539,111 @@ static bool				// O - `true` on success, `false` on error
 write_glyf(ttf_t         *font,		// I - Base font
            _ttf_subset_t *sub)		// I - Subset buffer
 {
-  (void)font;
-  (void)sub;
+  bool		status = true;		// Write status
+  size_t	i;			// Looping var
+  uint16_t	gid,			// Base font glyph ID
+		next_gid;		// Next base font glyph ID (to get length)
+  int		numberOfContours,	// Number of contours
+		xMin,			// Minimum X
+		yMin,			// Minimum Y
+		xMax,			// Maximum X
+		yMax;			// Maximum Y
+  size_t	glength;		// Size of glyph
 
-  return (true);
+
+  if (!add_tag(&sub->table, TTF_OFF_glyf, /*checksum*/0, sub->data_size, sub->loca_subset[sub->num_subset]))
+    return (false);
+
+  for (i = 0; i < sub->num_subset; i ++)
+  {
+    // Find the base font glyph...
+    gid = sub->subset_to_base[i];
+
+    if (seek_table(font, TTF_OFF_glyf, font->glyph_loca[gid], /*required*/true) == 0)
+      return (false);
+
+    for (next_gid = gid + 1; next_gid <= font->num_glyphs; next_gid ++)
+    {
+      if (font->glyph_loca[next_gid] > font->glyph_loca[gid])
+        break;
+    }
+
+    if (next_gid > font->num_glyphs)
+    {
+      TTF_DEBUG("write_glyf: Bad loca table for glyph %u.\n", gid);
+      return (false);
+    }
+
+    glength = font->glyph_loca[next_gid] - font->glyph_loca[gid];
+
+    // Read and copy this glyph to the subset...
+    numberOfContours = read_short(font);
+    xMin             = read_short(font);
+    yMin             = read_short(font);
+    xMax             = read_short(font);
+    yMax             = read_short(font);
+
+    TTF_DEBUG("write_glyf: Copying glyph %u: glength=%u, numberOfComponents=%d, xMin=%d, yMin=%d, xMax=%d, yMax=%d\n", gid, (unsigned)glength, numberOfContours, xMin, yMin, xMax, yMax);
+
+    status &= write_short(sub, numberOfContours);
+    status &= write_short(sub, xMin);
+    status &= write_short(sub, yMin);
+    status &= write_short(sub, xMax);
+    status &= write_short(sub, yMax);
+
+    if (numberOfContours > 0)
+    {
+      // Simple glyph description
+      status &= copy_subset(font, sub, glength - 10);
+    }
+    else if (numberOfContours < 0)
+    {
+      // Compound glyph description
+      unsigned	comp_flags;		// Component flags
+      uint16_t	comp_gid;		// Component glyph index
+      unsigned	comp_length;		// Number of extra bytes
+
+      do
+      {
+	// Read this compound entry...
+	comp_flags = read_ushort(font);
+	comp_gid   = read_ushort(font);
+
+	if (comp_gid >= font->num_glyphs)
+	{
+	  TTF_DEBUG("write_glyf: Bad glyph ID %u for %u.\n", comp_gid, gid);
+	  return (false);
+	}
+
+        comp_length = 0;
+
+	if (comp_flags & TTF_OFF_compFlags_MORE_COMPONENTS)
+	{
+	  // Skip remainder of this definition...
+	  if (comp_flags & TTF_OFF_compFlags_ARG_1_AND_2_ARE_WORDS)
+	    comp_length += 4;
+	  else
+	    comp_length += 2;
+
+	  if (comp_flags & TTF_OFF_compFlags_WE_HAVE_A_SCALE)
+	    comp_length += 2;
+	  else if (comp_flags & TTF_OFF_compFlags_WE_HAVE_AN_X_AND_Y_SCALE)
+	    comp_length += 4;
+	  else if (comp_flags & TTF_OFF_compFlags_WE_HAVE_A_TWO_BY_TWO)
+	    comp_length += 8;
+	}
+
+	// Copy this entry...
+        status &= write_ushort(sub, comp_flags);
+        status &= write_ushort(sub, sub->base_to_subset[comp_gid]);
+        if (comp_length > 0)
+          status &= copy_subset(font, sub, comp_length);
+      }
+      while (comp_flags & TTF_OFF_compFlags_MORE_COMPONENTS);
+    }
+  }
+
+  return (status);
 }
 
 
@@ -3801,6 +3931,25 @@ write_name(ttf_t         *font,		// I - Base font
   }
 
   return (status);
+}
+
+
+//
+// 'write_short()' - Write a 16-bit signed integer.
+
+static bool				// O - `true` on success, `false` on error
+write_short(_ttf_subset_t *sub,		// I - Subset buffer
+            int           value)	// I - Value
+{
+  uint8_t	buffer[2];		// Output buffer
+
+
+  // Convert value to big-endian form...
+  buffer[0] = (value & 0xff00) >> 8;
+  buffer[1] = value & 255;
+
+  // Write it...
+  return (write_subset(sub, buffer, sizeof(buffer)));
 }
 
 
