@@ -174,6 +174,10 @@ struct _ttf_s
 					// Character metrics (sparse array)
   size_t	num_kerning;		// Number of kerning pairs
   _ttf_kerning_t *kerning;		// Kerning pairs
+  unsigned short head_flags;		// flags from 'head' table
+  unsigned short head_ppem;		// lowestRecPPEM from 'head' table
+  unsigned	head_rev;		// fontRevision from 'head' table
+  unsigned short head_style;		// macStyle from 'head' table
   float		units;			// Width units
   short		ascent,			// Maximum ascent above baseline
 		descent,		// Maximum descent below baseline
@@ -223,12 +227,15 @@ typedef struct _ttf_off_cmap13_s	// Format 13 cmap table
 
 typedef struct _ttf_off_head_s		// Font header
 {
+  unsigned	fontRevision;		// Font revision number
+  unsigned short flags;			// Font rendering flags
   unsigned short unitsPerEm;		// Units for widths/coordinates
   short		xMin,			// Bounding box of all glyphs
 		yMin,
 		xMax,
 		yMax;
   unsigned short macStyle;		// Mac style bits
+  unsigned short lowestRecPPEM;		// Lowest recommended pixel resolution
 } _ttf_off_head_t;
 
 #define TTF_OFF_macStyle_Bold		0x01
@@ -271,6 +278,8 @@ typedef struct _ttf_subset_s		// Subset output buffer
   size_t	num_subset;		// Number of subset glyphs
   int		*base_to_subset;	// Base to subset glyph ID lookup table
   uint16_t	*subset_to_base;	// Subset to base glyph ID lookup table
+  int		loca_format;		// Format for loca table (0 = 16-bit, 1 = 32-bit)
+  size_t	*loca_subset;		// Subset glyph locations
   size_t	header_size,		// Size of file header and tag table
 		data_size,		// Current size of subset data
 		data_alloc;		// Allocated size of subset data
@@ -312,6 +321,7 @@ static bool	update_glyphset(_ttf_subset_t *sub, ttf_glyphset_t *g);
 static bool	write_cmap(ttf_t *font, _ttf_subset_t *sub);
 static bool	write_file_header(ttf_t *font, _ttf_subset_t *sub);
 static bool	write_glyf(ttf_t *font, _ttf_subset_t *sub);
+static bool	write_head(ttf_t *font, _ttf_subset_t *sub);
 static bool	write_hhea(ttf_t *font, _ttf_subset_t *sub);
 static bool	write_hmtx(ttf_t *font, _ttf_subset_t *sub);
 static bool	write_loca(ttf_t *font, _ttf_subset_t *sub);
@@ -467,7 +477,7 @@ ttfCreateSubset(ttf_t          *font,	// I - Base font
   _ttf_off_dir_t *current;		// Current table entry
   size_t	num_tags;		// Number of tagged entries that we'll be copying
   unsigned	tags[100];		// Tags to keep
-  bool		status;			// Copy status
+  bool		status = true;		// Copy status
   unsigned	subid;			// Subset ID
   char		subid_str[7];		// Subset ID string
 
@@ -524,15 +534,18 @@ ttfCreateSubset(ttf_t          *font,	// I - Base font
   sub.header_size = sub.data_size = 12 + 16 * num_tags;
 
   // Update glyph set based on dependencies...
-  update_glyphset(&sub, g);
+  if (!update_glyphset(&sub, g))
+    goto done;
 
-  // Copy tags...
+  // Copy/write tags...
   for (i = 0; i < num_tags; i ++)
   {
     if (tags[i] == TTF_OFF_cmap)
       status = write_cmap(font, &sub);
     else if (tags[i] == TTF_OFF_glyf)
       status = write_glyf(font, &sub);
+    else if (tags[i] == TTF_OFF_head)
+      status = write_head(font, &sub);
     else if (tags[i] == TTF_OFF_hhea)
       status = write_hhea(font, &sub);
     else if (tags[i] == TTF_OFF_hmtx)
@@ -547,10 +560,7 @@ ttfCreateSubset(ttf_t          *font,	// I - Base font
       status = copy_tag(font, &sub, tags[i]);
 
     if (!status)
-    {
-      free(sub.data);
       goto done;
-    }
   }
 
   TTF_DEBUG("ttfCreateSubset: data_size=%u\n", (unsigned)sub.data_size);
@@ -566,17 +576,19 @@ ttfCreateSubset(ttf_t          *font,	// I - Base font
   {
     // Let the subset font manage the data pointer...
     subfont->free_data = true;
+    sub.data           = NULL;
   }
   else
   {
     // Subset is bad, report it and free the data...
     errorf(font, "Unable to create a subset font.");
-    free(sub.data);
   }
 
   // Cleanup
   done:
 
+  free(sub.data);
+  free(sub.loca_subset);
   free(sub.base_to_subset);
   free(sub.subset_to_base);
 
@@ -1487,11 +1499,15 @@ create_font(const char   *filename,	// I - Filename or `NULL`
   if (head.unitsPerEm == 0)
     goto error;
 
-  font->units = (float)head.unitsPerEm;
-  font->x_max = head.xMax;
-  font->x_min = head.xMin;
-  font->y_max = head.yMax;
-  font->y_min = head.yMin;
+  font->head_flags = head.flags;
+  font->head_ppem  = head.lowestRecPPEM;
+  font->head_rev   = head.fontRevision;
+  font->head_style = head.macStyle;
+  font->units      = (float)head.unitsPerEm;
+  font->x_max      = head.xMax;
+  font->x_min      = head.xMin;
+  font->y_max      = head.yMax;
+  font->y_min      = head.yMin;
 
   if (head.macStyle & TTF_OFF_macStyle_Italic)
   {
@@ -2433,10 +2449,10 @@ read_head(ttf_t           *font,	// I - Font
 
   /* majorVersion */       read_ushort(font);
   /* minorVersion */       read_ushort(font);
-  /* fontRevision */       read_ulong(font);
+  head->fontRevision     = read_ulong(font);
   /* checkSumAdjustment */ read_ulong(font);
   /* magicNumber */        read_ulong(font);
-  /* flags */              read_ushort(font);
+  head->flags            = (unsigned short)read_ushort(font);
   head->unitsPerEm       = (unsigned short)read_ushort(font);
   /* created */            read_ulong(font); read_ulong(font);
   /* modified */           read_ulong(font); read_ulong(font);
@@ -2445,7 +2461,7 @@ read_head(ttf_t           *font,	// I - Font
   head->xMax             = (short)read_short(font);
   head->yMax             = (short)read_short(font);
   head->macStyle         = (unsigned short)read_ushort(font);
-  /* lowestRecPPEM */      read_ushort(font);
+  head->lowestRecPPEM    = read_ushort(font);
   /* fontDirectionHint */  read_short(font);
   font->loca_format      = read_ushort(font);
 
@@ -3152,6 +3168,7 @@ update_glyphset(_ttf_subset_t  *sub,	// I - Subset buffer
   int		numContours;		// Number of contours in glyph
   unsigned	comp_flags;		// Component flags
   int		comp_gid;		// Component glyph index
+  size_t	offset;			// Offset for glyph
 
 
   // Load the loca table so we know where each glyph is in the table...
@@ -3266,15 +3283,27 @@ update_glyphset(_ttf_subset_t  *sub,	// I - Subset buffer
   // OK, now we known which glyphs we need to include, build mapping tables...
   sub->num_subset = num_subset;
 
-  if ((sub->base_to_subset = calloc(g->font->num_glyphs, sizeof(int))) == NULL)
+  if ((sub->loca_subset = calloc(sub->num_subset + 1, sizeof(size_t))) == NULL)
+  {
+    errorf(g->font, "Unable to allocate memory for glyph index.");
     return (false);
+  }
+
+  if ((sub->base_to_subset = calloc(g->font->num_glyphs, sizeof(int))) == NULL)
+  {
+    errorf(g->font, "Unable to allocate memory for base to subset font glyph map.");
+    return (false);
+  }
 
   memset(sub->base_to_subset, -1, g->font->num_glyphs * sizeof(int));
 
   if ((sub->subset_to_base = calloc(num_subset, sizeof(uint16_t))) == NULL)
+  {
+    errorf(g->font, "Unable to allocate memory for subset to base font glyph map.");
     return (false);
+  }
 
-  for (gid = g->min_gid, sub_gid = 0; gid <= g->max_gid; gid ++)
+  for (gid = g->min_gid, sub_gid = 0, offset = 0; gid <= g->max_gid; gid ++)
   {
     if (!ttfGlyphsetIsPresent(g, gid))
       continue;				// Don't need to process this glyph
@@ -3284,7 +3313,14 @@ update_glyphset(_ttf_subset_t  *sub,	// I - Subset buffer
 
     TTF_DEBUG("update_glyphset: BASE %d -> SUBSET %d\n", gid, sub_gid);
     sub_gid ++;
+
+    offset += (g->font->glyph_loca[gid + 1] - g->font->glyph_loca[gid]);
+    sub->loca_subset[sub_gid] = offset;
+    TTF_DEBUG("update_glyphset: SUBLOCA %d = %u\n", sub_gid, (unsigned)offset);
   }
+
+  // Decide whether the loca table uses 16-bit or 32-bit offsets...
+  sub->loca_format = sub->loca_subset[sub->num_subset] >= 131072 ? 1 : 0;
 
   return (true);
 }
@@ -3482,7 +3518,44 @@ write_glyf(ttf_t         *font,		// I - Base font
 
 
 //
-// 'write_hhea()' - Write the subset hmtx table.
+// 'write_head()' - Write the subset head table.
+//
+
+static bool				// O - `true` on success, `false` on error
+write_head(ttf_t         *font,		// I - Base font
+           _ttf_subset_t *sub)		// I - Subset buffer
+{
+  bool	status = true;			// Write status
+
+
+  if (!add_tag(&sub->table, TTF_OFF_head, /*checksum*/0, sub->data_size, 54))
+    return (false);
+
+  /* majorVersion */        status &= write_ushort(sub, 1);
+  /* minorVersion */        status &= write_ushort(sub, 0);
+  /* fontRevision */        status &= write_ulong(sub, font->head_rev);
+  /* checkSumAdjustment */  status &= write_ulong(sub, 0);
+  /* magicNumber */         status &= write_ulong(sub, 0x5F0F3CF5);
+  /* flags */               status &= write_ushort(sub, font->head_flags);
+  /* unitsPerEm */          status &= write_ushort(sub, (unsigned short)font->units);
+  /* created */             status &= write_ulong(sub, 0) && write_ulong(sub, 0);
+  /* modified */            status &= write_ulong(sub, 0) && write_ulong(sub, 0);
+  /* xMin */                status &= write_ushort(sub, font->x_min);
+  /* yMin */                status &= write_ushort(sub, font->y_min);
+  /* xMax */                status &= write_ushort(sub, font->x_max);
+  /* yMax */                status &= write_ushort(sub, font->y_max);
+  /* macStyle */            status &= write_ushort(sub, font->head_style);
+  /* lowestRecPPEM */       status &= write_ushort(sub, font->head_ppem);
+  /* fontDirectionHint */   status &= write_ushort(sub, 2);
+  /* indexToLocFormat */    status &= write_ushort(sub, sub->loca_format);
+  /* glyphDataFormat */     status &= write_ushort(sub, 0);
+
+  return (status);
+}
+
+
+//
+// 'write_hhea()' - Write the subset hhea table.
 //
 
 static bool				// O - `true` on success, `false` on error
@@ -3565,10 +3638,33 @@ static bool				// O - `true` on success, `false` on error
 write_loca(ttf_t         *font,		// I - Base font
            _ttf_subset_t *sub)		// I - Subset buffer
 {
-  (void)font;
-  (void)sub;
+  bool		status = true;		// Write status
+  size_t	i;			// Looping var
+  unsigned	length;			// Length of table
 
-  return (true);
+
+  if (sub->loca_format)
+    length = (sub->num_subset + 1) * 4;
+  else
+    length = (sub->num_subset + 1) * 2;
+
+  if (!add_tag(&sub->table, TTF_OFF_loca, /*checksum*/0, sub->data_size, length))
+    return (false);
+
+  if (sub->loca_format)
+  {
+    // Write 32-bit offsets...
+    for (i = 0; i <= sub->num_subset; i ++)
+      status &= write_ulong(sub, (unsigned)sub->loca_subset[i]);
+  }
+  else
+  {
+    // Write 16-bit offsets...
+    for (i = 0; i <= sub->num_subset; i ++)
+      status &= write_ushort(sub, (unsigned)(sub->loca_subset[i] / 2));
+  }
+
+  return (status);
 }
 
 
@@ -3580,10 +3676,33 @@ static bool				// O - `true` on success, `false` on error
 write_maxp(ttf_t         *font,		// I - Base font
            _ttf_subset_t *sub)		// I - Subset buffer
 {
-  (void)font;
-  (void)sub;
+  bool		status = true;		// Write status
+  unsigned	length;			// Length of table
+  unsigned	version;		// Version number
+  uint8_t	buffer[26];		// "max" values
 
-  return (true);
+
+  // Copy most of the original font's 'maxp' table, updating the numGlyphs value
+  if ((length = seek_table(font, TTF_OFF_maxp, /*offset*/0, /*required*/true)) == 0)
+    return (false);
+
+  version       = read_ulong(font);
+  /* numGlyphs */ read_ushort(font);
+
+  if ((font->read_cb)(font, buffer, sizeof(buffer)) != sizeof(buffer))
+    return (false);
+
+  TTF_DEBUG("write_maxp: version=%u, numGlyphs=%u, maxXxx=[%02X%02X %02X%02X ... %02X%02X]\n", version, (unsigned)sub->num_subset, buffer[0], buffer[1], buffer[2], buffer[3], buffer[24], buffer[25]);
+
+  // Write it out to the subset...
+  if (!add_tag(&sub->table, TTF_OFF_maxp, /*checksum*/0, sub->data_size, length))
+    return (false);
+
+  status &= write_ulong(sub, version);
+  status &= write_ushort(sub, sub->num_subset);
+  status &= write_subset(sub, buffer, sizeof(buffer));
+
+  return (status);
 }
 
 
@@ -3686,6 +3805,37 @@ write_name(ttf_t         *font,		// I - Base font
 
 
 //
+// 'write_subset()' - Write bytes to the subset buffer.
+//
+
+static bool				// O - `true` on success, `false` on error
+write_subset(_ttf_subset_t *sub,	// I - Subset buffer
+             const uint8_t *buffer,	// I - Bytes to write
+             size_t        bytes)	// I - Number of bytes to write
+{
+  if ((sub->data_size + bytes) > sub->data_alloc)
+  {
+    // Allocate more memory...
+    uint8_t	*temp;			// Temporary buffer pointer
+
+    if (sub->data_alloc > TTF_MAX_SUBSET)
+      return (false);			// Too big
+
+    if ((temp = realloc(sub->data, sub->data_size + bytes + 32768)) == NULL)
+      return (false);			// Allocation failed
+
+    sub->data       = temp;
+    sub->data_alloc = sub->data_size + bytes + 32768;
+  }
+
+  memcpy(sub->data + sub->data_size, buffer, bytes);
+  sub->data_size += bytes;
+
+  return (true);
+}
+
+
+//
 // 'write_ulong()' - Write a 32-bit unsigned integer.
 //
 
@@ -3723,35 +3873,4 @@ write_ushort(_ttf_subset_t *sub,	// I - Subset buffer
 
   // Write it...
   return (write_subset(sub, buffer, sizeof(buffer)));
-}
-
-
-//
-// 'write_subset()' - Write bytes to the subset buffer.
-//
-
-static bool				// O - `true` on success, `false` on error
-write_subset(_ttf_subset_t *sub,	// I - Subset buffer
-             const uint8_t *buffer,	// I - Bytes to write
-             size_t        bytes)	// I - Number of bytes to write
-{
-  if ((sub->data_size + bytes) > sub->data_alloc)
-  {
-    // Allocate more memory...
-    uint8_t	*temp;			// Temporary buffer pointer
-
-    if (sub->data_alloc > TTF_MAX_SUBSET)
-      return (false);			// Too big
-
-    if ((temp = realloc(sub->data, sub->data_size + bytes + 32768)) == NULL)
-      return (false);			// Allocation failed
-
-    sub->data       = temp;
-    sub->data_alloc = sub->data_size + bytes + 32768;
-  }
-
-  memcpy(sub->data + sub->data_size, buffer, bytes);
-  sub->data_size += bytes;
-
-  return (true);
 }
