@@ -1,3 +1,4 @@
+#define DEBUG 1
 //
 // Font file code for TTF library
 //
@@ -10,6 +11,7 @@
 //
 
 #include "ttf-private.h"
+#include <time.h>
 
 
 //
@@ -26,7 +28,7 @@
 #define TTF_OFF_avar	0x61766172	// Axis Variations Table (TBD)
 #define TTF_OFF_BASE	0x42415345	// Baseline Table (TBD, updated for subsets)
 #define TTF_OFF_bhed	0x62686564	// Bitmap font header (not included for subsets)
-#define TTF_OFF_cmap	0x636d6170	// Character to glyph mapping (REQ)
+#define TTF_OFF_cmap	0x636d6170	// Character to glyph mapping (REQ, updated for subsets)
 #define TTF_OFF_COLR	0x434f4c52	// Color Table
 #define TTF_OFF_CPAL	0x4350414c	// Color Palette Table
 #define TTF_OFF_cvar	0x63766172	// CVT Variations Table
@@ -307,8 +309,10 @@ static unsigned	read_ulong(ttf_t *font);
 static int	read_ushort(ttf_t *font);
 static unsigned	seek_table(ttf_t *font, unsigned tag, unsigned offset, bool required);
 static bool	update_glyphset(_ttf_subset_t *sub, ttf_glyphset_t *g);
+static bool	write_cmap(ttf_t *font, _ttf_subset_t *sub);
 static bool	write_file_header(ttf_t *font, _ttf_subset_t *sub);
 static bool	write_glyf(ttf_t *font, _ttf_subset_t *sub);
+static bool	write_hhea(ttf_t *font, _ttf_subset_t *sub);
 static bool	write_hmtx(ttf_t *font, _ttf_subset_t *sub);
 static bool	write_loca(ttf_t *font, _ttf_subset_t *sub);
 static bool	write_maxp(ttf_t *font, _ttf_subset_t *sub);
@@ -464,6 +468,8 @@ ttfCreateSubset(ttf_t          *font,	// I - Base font
   size_t	num_tags;		// Number of tagged entries that we'll be copying
   unsigned	tags[100];		// Tags to keep
   bool		status;			// Copy status
+  unsigned	subid;			// Subset ID
+  char		subid_str[7];		// Subset ID string
 
 
   // Range check input...
@@ -472,6 +478,19 @@ ttfCreateSubset(ttf_t          *font,	// I - Base font
 
   // Copy what we need from the base font...
   memset(&sub, 0, sizeof(sub));
+
+  // TODO: Come up with a cleverer way of assigning a subset ID
+  subid = (unsigned)time(NULL);
+
+  subid_str[0] = 'A' + ((subid / 26 / 26 / 26 / 26 / 26) % 26);
+  subid_str[1] = 'A' + ((subid / 26 / 26 / 26 / 26) % 26);
+  subid_str[2] = 'A' + ((subid / 26 / 26 / 26) % 26);
+  subid_str[3] = 'A' + ((subid / 26 / 26) % 26);
+  subid_str[4] = 'A' + ((subid / 26) % 26);
+  subid_str[5] = 'A' + (subid % 26);
+  subid_str[6] = '\0';
+
+  snprintf(sub.postscript_name, sizeof(sub.postscript_name), "%s+%s", subid_str, font->postscript_name);
 
   // Scan the base font and flag tags that indicate we can't subset...
   for (i = font->table.num_entries, current = font->table.entries, num_tags = 0; i > 0; i --, current ++)
@@ -486,7 +505,7 @@ ttfCreateSubset(ttf_t          *font,	// I - Base font
       // Don't need kerning for subsets...
       continue;
     }
-    else if (current->tag != TTF_OFF_cmap && current->tag != TTF_OFF_COLR && current->tag != TTF_OFF_CPAL && current->tag != TTF_OFF_cvt && current->tag != TTF_OFF_fpgm && current->tag != TTF_OFF_glyf && current->tag != TTF_OFF_head && current->tag != TTF_OFF_hhea && current->tag != TTF_OFF_loca && current->tag != TTF_OFF_maxp && current->tag != TTF_OFF_name && current->tag != TTF_OFF_OS_2 && current->tag != TTF_OFF_post && current->tag != TTF_OFF_prep)
+    else if (current->tag != TTF_OFF_cmap && current->tag != TTF_OFF_COLR && current->tag != TTF_OFF_CPAL && current->tag != TTF_OFF_cvt && current->tag != TTF_OFF_fpgm && current->tag != TTF_OFF_glyf && current->tag != TTF_OFF_head && current->tag != TTF_OFF_hhea && current->tag != TTF_OFF_hmtx && current->tag != TTF_OFF_loca && current->tag != TTF_OFF_maxp && current->tag != TTF_OFF_name && current->tag != TTF_OFF_OS_2 && current->tag != TTF_OFF_post && current->tag != TTF_OFF_prep)
     {
       errorf(font, "WARNING: Ignoring '%c%c%c%c' table from base font.", current->tag >> 24, (current->tag >> 16) & 255, (current->tag >> 8) & 255, current->tag & 255);
       continue;
@@ -510,8 +529,12 @@ ttfCreateSubset(ttf_t          *font,	// I - Base font
   // Copy tags...
   for (i = 0; i < num_tags; i ++)
   {
-    if (tags[i] == TTF_OFF_glyf)
+    if (tags[i] == TTF_OFF_cmap)
+      status = write_cmap(font, &sub);
+    else if (tags[i] == TTF_OFF_glyf)
       status = write_glyf(font, &sub);
+    else if (tags[i] == TTF_OFF_hhea)
+      status = write_hhea(font, &sub);
     else if (tags[i] == TTF_OFF_hmtx)
       status = write_hmtx(font, &sub);
     else if (tags[i] == TTF_OFF_loca)
@@ -530,7 +553,7 @@ ttfCreateSubset(ttf_t          *font,	// I - Base font
     }
   }
 
-  TTF_DEBUG("ttfCreateSubset: data_size=%u\n", sub.data_size);
+  TTF_DEBUG("ttfCreateSubset: data_size=%u\n", (unsigned)sub.data_size);
 
   if (!write_file_header(font, &sub))
   {
@@ -593,6 +616,8 @@ ttfDelete(ttf_t *font)			// I - Font
   free(font->names.storage);
 
   free(font->cmap);
+  free(font->glyph_loca);
+  free(font->glyph_to_cid);
 
   for (i = 0; i < 256; i ++)
     free(font->widths[i]);
@@ -650,6 +675,47 @@ int					// O - Capital letter height in 1000ths
 ttfGetCapHeight(ttf_t *font)		// I - Font
 {
   return (font ? (int)(1000 * font->cap_height / font->units) : 0);
+}
+
+
+//
+// 'ttfGetCIDs()' - Get the glyph to Unicode mapping table.
+//
+
+const int *				// O - CID table
+ttfGetCIDs(ttf_t  *font,		// I - Font
+           size_t *num_cids)		// O - Number of entries in table
+{
+  // Range check input...
+  if (!font || !num_cids)
+  {
+    if (num_cids)
+      *num_cids = 0;
+
+    return (NULL);
+  }
+
+  if (!font->glyph_to_cid)
+  {
+    size_t	i;			// Looping var
+    int		gid;			// Current glyph ID
+
+    if ((font->glyph_to_cid = (int *)calloc(font->num_glyphs, sizeof(int))) == NULL)
+    {
+      *num_cids = 0;
+      return (NULL);
+    }
+
+    for (i = 0; i < font->num_cmap; i ++)
+    {
+      if ((gid = font->cmap[i]) >= 0 && gid < font->num_glyphs)
+        font->glyph_to_cid[gid] = (int)i;
+    }
+  }
+
+  *num_cids = font->num_glyphs;
+
+  return (font->glyph_to_cid);
 }
 
 
@@ -1300,7 +1366,7 @@ copy_tag(ttf_t         *font,		// I - Base font
     return (false);
 
   // Add the tag to the subset's table...
-  if (!add_tag(&sub->table, tag, 0, sub->data_size, remaining))
+  if (!add_tag(&sub->table, tag, /* checksum */0, sub->data_size, remaining))
     return (false);
 
   // Copy bytes from the base font to the subset...
@@ -1386,7 +1452,7 @@ create_font(const char   *filename,	// I - Filename or `NULL`
   if (!read_table(font))
     goto error;
 
-  TTF_DEBUG("create_font: num_entries=%d\n", font->table.num_entries);
+  TTF_DEBUG("create_font: num_entries=%u\n", (unsigned)font->table.num_entries);
 
   if (!read_names(font))
     goto error;
@@ -3233,7 +3299,7 @@ write_file_header(ttf_t         *font,	// I - Base font
   srange    = 16 << i;
   rshift    = (uint16_t)(16 * sub->table.num_entries) - srange;
 
-  TTF_DEBUG("write_file_header: searchRange=%u, entrySelector=%u, rangeShift=%u\n", srange, eselector, rshift);
+  TTF_DEBUG("write_file_header: numTables=%u, searchRange=%u, entrySelector=%u, rangeShift=%u\n", (unsigned)sub->table.num_entries, srange, eselector, rshift);
 
   // Rewind temporarily to write the file header...
   data_size      = sub->data_size;
@@ -3268,6 +3334,21 @@ write_file_header(ttf_t         *font,	// I - Base font
 
 
 //
+// 'write_cmap()' - Write the subset cmap table.
+//
+
+static bool				// O - `true` on success, `false` on error
+write_cmap(ttf_t         *font,		// I - Base font
+           _ttf_subset_t *sub)		// I - Subset buffer
+{
+  (void)font;
+  (void)sub;
+
+  return (true);
+}
+
+
+//
 // 'write_glyf()' - Write the subset glyf table.
 //
 
@@ -3283,6 +3364,43 @@ write_glyf(ttf_t         *font,		// I - Base font
 
 
 //
+// 'write_hhea()' - Write the subset hmtx table.
+//
+
+static bool				// O - `true` on success, `false` on error
+write_hhea(ttf_t         *font,		// I - Base font
+           _ttf_subset_t *sub)		// I - Subset buffer
+{
+  bool	status = true;			// Write status
+
+
+  if (!add_tag(&sub->table, TTF_OFF_hhea, /*checksum*/0, sub->data_size, 36))
+    return (false);
+
+  /* majorVersion */        status &= write_ushort(sub, 1);
+  /* minorVersion */        status &= write_ushort(sub, 0);
+  /* ascender */            status &= write_ushort(sub, font->ascent);
+  /* descender */           status &= write_ushort(sub, font->descent);
+  /* lineGap */             status &= write_ushort(sub, 0); // TODO: Fix me
+  /* advanceWidthMax */     status &= write_ushort(sub, 0); // TODO: Fix me
+  /* minLeftSideBearing */  status &= write_ushort(sub, 0); // TODO: Fix me
+  /* minRightSideBearing */ status &= write_ushort(sub, 0); // TODO: Fix me
+  /* xMaxExtent */          status &= write_ushort(sub, 0); // TODO: Fix me
+  /* caretSlopeRise */      status &= write_ushort(sub, 0); // TODO: Fix me
+  /* caretSlopeRun */       status &= write_ushort(sub, 0); // TODO: Fix me
+  /* caretOffset */         status &= write_ushort(sub, 0); // TODO: Fix me
+  /* reserved */            status &= write_ushort(sub, 0);
+  /* reserved */            status &= write_ushort(sub, 0);
+  /* reserved */            status &= write_ushort(sub, 0);
+  /* reserved */            status &= write_ushort(sub, 0);
+  /* metricDataFormat */    status &= write_ushort(sub, 0);
+  /* numberOfHMetrics */    status &= write_ushort(sub, sub->num_subset);
+
+  return (status);
+}
+
+
+//
 // 'write_hmtx()' - Write the subset hmtx table.
 //
 
@@ -3290,10 +3408,34 @@ static bool				// O - `true` on success, `false` on error
 write_hmtx(ttf_t         *font,		// I - Base font
            _ttf_subset_t *sub)		// I - Subset buffer
 {
-  (void)font;
-  (void)sub;
+  bool		status = true;		// Write status
+  size_t	i,			// Looping var
+		num_cids;		// Number of CIDs in base font
+  const int	*cids;			// CIDs in base font
+  int		cid;			// Current character ID
+  _ttf_metric_t	*m;			// Current metrics
 
-  return (true);
+
+  if ((cids = ttfGetCIDs(font, &num_cids)) == NULL)
+    return (false);
+
+  if (!add_tag(&sub->table, TTF_OFF_hmtx, /*checksum*/0, sub->data_size, 4 * sub->num_subset))
+    return (false);
+
+  for (i = 0; i < sub->num_subset; i ++)
+  {
+    cid = cids[sub->subset_to_base[i]];
+
+    if (font->widths[cid >> 8])
+      m = font->widths[cid >> 8] + (cid & 255);
+    else
+      m = font->widths[0];
+
+    /* advanceWidth */ status &= write_ushort(sub, m->width);
+    /* lsb */          status &= write_ushort(sub, m->left_bearing);
+  }
+
+  return (status);
 }
 
 
@@ -3335,10 +3477,93 @@ static bool				// O - `true` on success, `false` on error
 write_name(ttf_t         *font,		// I - Base font
            _ttf_subset_t *sub)		// I - Subset buffer
 {
-  (void)font;
-  (void)sub;
+  bool		status = true;		// Write status
+  unsigned	storage_offset,		// Offset to start of name storage
+		storage_size;		// Size of name storage
+  int		i,			// Looping var
+		num_names = 0;		// Number of names
+  const char	*names[4],		// Names
+		*nameptr;		// Pointer into name
+  int		nids[4];		// Name IDs
+  unsigned	offsets[4],		// Offsets to each name
+		lengths[4];		// Lengths of each name
 
-  return (true);
+
+  // We want to store 4 names using the version 0 format:
+  //
+  // Copyright
+  // Font Family
+  // Font Version
+  // PostScript name
+  //
+  // All are stored as Windows English strings
+
+  num_names    = 0;
+  storage_size = 0;
+
+  if (font->copyright)
+  {
+    names[num_names] = font->copyright;
+    nids[num_names]  = TTF_OFF_Copyright;
+    num_names ++;
+  }
+
+  if (font->family)
+  {
+    names[num_names] = font->family;
+    nids[num_names]  = TTF_OFF_FontFamily;
+    num_names ++;
+  }
+
+  if (font->version)
+  {
+    names[num_names] = font->version;
+    nids[num_names]  = TTF_OFF_FontVersion;
+    num_names ++;
+  }
+
+  names[num_names] = sub->postscript_name;
+  nids[num_names]  = TTF_OFF_PostScriptName;
+  num_names ++;
+
+  for (i = 0; i < num_names; i ++)
+  {
+    lengths[i] = 2 * strlen(names[i]);	// Converting to UCS-2
+
+    if (i > 0)
+      offsets[i] = offsets[i - 1] + lengths[i - 1];
+    else
+      offsets[i] = 0;
+  }
+
+  storage_offset = 6 + num_names * 12;
+  storage_size   = offsets[num_names - 1] + lengths[num_names - 1];
+
+  // Write the name table...
+  if (!add_tag(&sub->table, TTF_OFF_name, /*checksum*/0, sub->data_size, storage_offset + storage_size))
+    return (false);
+
+  /* version */       status &= write_ushort(sub, 0);
+  /* count */         status &= write_ushort(sub, num_names);
+  /* storageOffset */ status &= write_ushort(sub, storage_offset);
+
+  for (i = 0; i < num_names; i ++)
+  {
+    /* platformID */   status &= write_ushort(sub, TTF_OFF_Windows);
+    /* encodingID */   status &= write_ushort(sub, TTF_OFF_Windows_BMP);
+    /* languageID */   status &= write_ushort(sub, TTF_OFF_Windows_English);
+    /* nameID */       status &= write_ushort(sub, nids[i]);
+    /* length */       status &= write_ushort(sub, lengths[i]);
+    /* stringOffset */ status &= write_ushort(sub, offsets[i]);
+  }
+
+  for (i = 0; i < num_names; i ++)
+  {
+    for (nameptr = names[i]; *nameptr; nameptr ++)
+      status &= write_ushort(sub, *nameptr);
+  }
+
+  return (status);
 }
 
 
