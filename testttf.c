@@ -30,6 +30,7 @@
 static void	error_cb(void *data, const char *message);
 static char	*format_name(char *buffer, size_t bufsize, const char *family, ttf_style_t fstyle, ttf_weight_t fweight, ttf_stretch_t fstretch);
 static int	list_fonts(bool verbose);
+static int	subset_font(const char *filename, const char *text);
 static int	test_find_font(ttf_cache_t *cache, const char *family, ttf_style_t fstyle, ttf_weight_t fweight, ttf_stretch_t fstretch);
 static int	test_font(const char *filename, ttf_t *font);
 
@@ -45,6 +46,7 @@ main(int  argc,				// I - Number of command-line arguments
   int		i;			// Looping var
   int		errors = 0;		// Number of errors
   bool		verbose = false;	// Be verbose?
+  const char	*subset = NULL;		// Subsetting string, if any
 
 
   if (argc > 1)
@@ -52,11 +54,37 @@ main(int  argc,				// I - Number of command-line arguments
     for (i = 1; i < argc; i ++)
     {
       if (!strcmp(argv[i], "--list"))
+      {
         errors += list_fonts(verbose);
+      }
+      else if (!strcmp(argv[i], "--subset"))
+      {
+        i ++;
+        if (i >= argc)
+        {
+          fputs("testttf: Missing text after '--subset'.\n", stderr);
+          return (1);
+        }
+
+        subset = argv[i];
+      }
       else if (!strcmp(argv[i], "--verbose"))
+      {
         verbose = true;
+      }
+      else if (!strncmp(argv[i], "--", 2))
+      {
+        fprintf(stderr, "testttf: Unknown option '%s'.\n", argv[i]);
+        return (1);
+      }
+      else if (subset)
+      {
+        errors += subset_font(argv[i], subset);
+      }
       else
+      {
 	errors += test_font(argv[i], /*font*/NULL);
+      }
     }
   }
   else
@@ -81,7 +109,10 @@ static void
 error_cb(void       *data,		// I - User data (not used)
          const char *message)		// I - Message string
 {
-  testEndMessage(false, "%s", message);
+  if (data)
+    fprintf(stderr, "%s\n", message);
+  else
+    testEndMessage(false, "%s", message);
 }
 
 
@@ -421,6 +452,45 @@ list_fonts(bool verbose)		// I - Be verbose?
   }
 
   return (errors);
+}
+
+
+//
+// 'subset_font()' - Generate a subset font.
+//
+
+static int				// O - Exit status
+subset_font(const char *filename,	// I - Font file
+            const char *text)		// I - Text requiring subsetting
+{
+  ttf_t		*basefont,		// Base font
+		*subfont;		// Subset font
+  ttf_glyphset_t *g;			// Subset glyphs
+  const void	*data;			// Subset font data
+  size_t	data_size;		// Size of subset font data
+
+
+  if ((basefont = ttfCreate(filename, 0, error_cb, "subset")) == NULL)
+    return (1);
+
+  if ((g = ttfGlyphsetCreate(basefont)) == NULL)
+    return (1);
+
+  ttfGlyphsetAddChars(g, text);
+
+  if ((subfont = ttfCreateSubset(basefont, g)) == NULL)
+    return (1);
+
+  if ((data = ttfGetData(subfont, &data_size)) == NULL)
+    return (1);
+
+  write(1, data, data_size);
+
+  ttfGlyphsetDelete(g);
+  ttfDelete(subfont);
+  ttfDelete(basefont);
+
+  return (0);
 }
 
 

@@ -307,6 +307,7 @@ static unsigned	read_ulong(ttf_t *font);
 static int	read_ushort(ttf_t *font);
 static unsigned	seek_table(ttf_t *font, unsigned tag, unsigned offset, bool required);
 static bool	update_glyphset(_ttf_subset_t *sub, ttf_glyphset_t *g);
+static bool	write_file_header(ttf_t *font, _ttf_subset_t *sub);
 static bool	write_glyf(ttf_t *font, _ttf_subset_t *sub);
 static bool	write_hmtx(ttf_t *font, _ttf_subset_t *sub);
 static bool	write_loca(ttf_t *font, _ttf_subset_t *sub);
@@ -527,6 +528,14 @@ ttfCreateSubset(ttf_t          *font,	// I - Base font
       free(sub.data);
       goto done;
     }
+  }
+
+  TTF_DEBUG("ttfCreateSubset: data_size=%u\n", sub.data_size);
+
+  if (!write_file_header(font, &sub))
+  {
+    free(sub.data);
+    goto done;
   }
 
   // Create a font from the data...
@@ -2906,17 +2915,22 @@ read_table(ttf_t  *font)		// I - Font
 
     TTF_DEBUG("read_table: Offset for font %u is %u.\n", (unsigned)font->idx, temp);
 
-    if (!(font->seek_cb)(font, temp + 4))
+    if (!(font->seek_cb)(font, temp))
     {
       errorf(font, "Unable to seek to font %u: %s", (unsigned)font->idx, strerror(errno));
       return (false);
     }
+
+    temp = read_ulong(font);
   }
   else
   {
     // Not a collection so just one font...
     font->num_fonts = 1;
   }
+
+  // Save file version...
+  font->fversion = temp;
 
   // numTables
   if ((num_entries = read_ushort(font)) <= 0)
@@ -3193,6 +3207,67 @@ update_glyphset(_ttf_subset_t  *sub,	// I - Subset buffer
 
 
 //
+// 'write_file_header()' - Write the subset file header.
+//
+
+static bool				// O - `true` on success, `false` on error
+write_file_header(ttf_t         *font,	// I - Base font
+                  _ttf_subset_t *sub)	// I - Subset buffer
+{
+  size_t	data_size;		// Original size of subset font
+  size_t	i;			// Looping var
+  _ttf_off_dir_t *current;		// Current table entry
+  uint16_t	srange,			// searchRange
+		eselector,		// entrySelector value
+		rshift;			// rangeShift value
+
+
+  // Calculate stupid, useless table search parameters that nobody uses...
+  for (i = 0; i < 8; i ++)
+  {
+    if ((2 << i) > sub->table.num_entries)
+      break;
+  }
+
+  eselector = (uint16_t)i;
+  srange    = 16 << i;
+  rshift    = (uint16_t)(16 * sub->table.num_entries) - srange;
+
+  TTF_DEBUG("write_file_header: searchRange=%u, entrySelector=%u, rangeShift=%u\n", srange, eselector, rshift);
+
+  // Rewind temporarily to write the file header...
+  data_size      = sub->data_size;
+  sub->data_size = 0;
+
+  // Write the header and tag table...
+  write_ulong(sub, font->fversion);
+  write_ushort(sub, sub->table.num_entries);
+  write_ushort(sub, srange);
+  write_ushort(sub, eselector);
+  write_ushort(sub, rshift);
+
+  for (i = sub->table.num_entries, current = sub->table.entries; i > 0; i --, current ++)
+  {
+    write_ulong(sub, current->tag);
+    write_ulong(sub, current->checksum);
+    write_ulong(sub, current->offset);
+    write_ulong(sub, current->length);
+  }
+
+  if (sub->data_size > sub->header_size)
+  {
+    errorf(font, "File header was too big (%lu > %lu bytes).", (unsigned long)sub->data_size, (unsigned long)sub->header_size);
+    return (false);
+  }
+
+  // Return the the end of the data...
+  sub->data_size = data_size;
+
+  return (true);
+}
+
+
+//
 // 'write_glyf()' - Write the subset glyf table.
 //
 
@@ -3203,7 +3278,7 @@ write_glyf(ttf_t         *font,		// I - Base font
   (void)font;
   (void)sub;
 
-  return (false);
+  return (true);
 }
 
 
@@ -3218,7 +3293,7 @@ write_hmtx(ttf_t         *font,		// I - Base font
   (void)font;
   (void)sub;
 
-  return (false);
+  return (true);
 }
 
 
@@ -3233,7 +3308,7 @@ write_loca(ttf_t         *font,		// I - Base font
   (void)font;
   (void)sub;
 
-  return (false);
+  return (true);
 }
 
 
@@ -3248,7 +3323,7 @@ write_maxp(ttf_t         *font,		// I - Base font
   (void)font;
   (void)sub;
 
-  return (false);
+  return (true);
 }
 
 
@@ -3263,7 +3338,7 @@ write_name(ttf_t         *font,		// I - Base font
   (void)font;
   (void)sub;
 
-  return (false);
+  return (true);
 }
 
 
