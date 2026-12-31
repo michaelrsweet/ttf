@@ -1,4 +1,3 @@
-#define DEBUG 1
 //
 // Font file code for TTF library
 //
@@ -3145,7 +3144,7 @@ seek_table(ttf_t    *font,		// I - Font
   _ttf_off_dir_t *current;		// Current entry
 
 
-  TTF_DEBUG("seek_table(font=%p, tag=%08x(%c%c%c%c), offset=%u, required=%s)\n", (void *)font, tag, (tag >> 24) & 255, (tag >> 16) & 255, (tag >> 8) & 255, tag & 255, offset, required ? "true" : "false");
+//  TTF_DEBUG("seek_table(font=%p, tag=%08x(%c%c%c%c), offset=%u, required=%s)\n", (void *)font, tag, (tag >> 24) & 255, (tag >> 16) & 255, (tag >> 8) & 255, tag & 255, offset, required ? "true" : "false");
 
   // Look up the tag in the table...
   for (i = font->table.num_entries, current = font->table.entries; i  > 0; i --, current ++)
@@ -3163,7 +3162,6 @@ seek_table(ttf_t    *font,		// I - Font
       {
         // Seek failed...
         errorf(font, "Unable to seek to %c%c%c%c table: %s", (tag >> 24) & 255, (tag >> 16) & 255, (tag >> 8) & 255, tag & 255, strerror(errno));
-        TTF_DEBUG("seek_table: Failure, returning 0.\n");
         return (0);
       }
     }
@@ -3172,8 +3170,6 @@ seek_table(ttf_t    *font,		// I - Font
   // Not found, return 0...
   if (required)
     errorf(font, "%c%c%c%c table not found.", (tag >> 24) & 255, (tag >> 16) & 255, (tag >> 8) & 255, tag & 255);
-
-  TTF_DEBUG("seek_table: Not found, returning 0.\n");
 
   return (0);
 }
@@ -3205,6 +3201,9 @@ update_glyphset(_ttf_subset_t  *sub,	// I - Subset buffer
     TTF_DEBUG("update_glyphset: Failed to load loca table.\n");
     return (false);
   }
+
+  // Always subset glyph 0 (notdef)
+  ttfGlyphsetAddGlyph(g, 0);
 
   // Create a "composite" set we can work with...
   if ((comp = ttfGlyphsetCreate(g->font)) == NULL)
@@ -3541,8 +3540,7 @@ write_glyf(ttf_t         *font,		// I - Base font
 {
   bool		status = true;		// Write status
   size_t	i;			// Looping var
-  uint16_t	gid,			// Base font glyph ID
-		next_gid;		// Next base font glyph ID (to get length)
+  uint16_t	gid;			// Base font glyph ID
   int		numberOfContours,	// Number of contours
 		xMin,			// Minimum X
 		yMin,			// Minimum Y
@@ -3562,19 +3560,8 @@ write_glyf(ttf_t         *font,		// I - Base font
     if (seek_table(font, TTF_OFF_glyf, font->glyph_loca[gid], /*required*/true) == 0)
       return (false);
 
-    for (next_gid = gid + 1; next_gid <= font->num_glyphs; next_gid ++)
-    {
-      if (font->glyph_loca[next_gid] > font->glyph_loca[gid])
-        break;
-    }
-
-    if (next_gid > font->num_glyphs)
-    {
-      TTF_DEBUG("write_glyf: Bad loca table for glyph %u.\n", gid);
-      return (false);
-    }
-
-    glength = font->glyph_loca[next_gid] - font->glyph_loca[gid];
+    if ((glength = font->glyph_loca[gid + 1] - font->glyph_loca[gid]) == 0)
+      continue;
 
     // Read and copy this glyph to the subset...
     numberOfContours = read_short(font);
@@ -3583,7 +3570,7 @@ write_glyf(ttf_t         *font,		// I - Base font
     xMax             = read_short(font);
     yMax             = read_short(font);
 
-    TTF_DEBUG("write_glyf: Copying glyph %u: glength=%u, numberOfComponents=%d, xMin=%d, yMin=%d, xMax=%d, yMax=%d\n", gid, (unsigned)glength, numberOfContours, xMin, yMin, xMax, yMax);
+    TTF_DEBUG("write_glyf: Copying glyph %u to subset %u: glength=%u, numberOfComponents=%d, xMin=%d, yMin=%d, xMax=%d, yMax=%d\n", gid, (unsigned)i, (unsigned)glength, numberOfContours, xMin, yMin, xMax, yMax);
 
     status &= write_short(sub, numberOfContours);
     status &= write_short(sub, xMin);
@@ -3591,7 +3578,7 @@ write_glyf(ttf_t         *font,		// I - Base font
     status &= write_short(sub, xMax);
     status &= write_short(sub, yMax);
 
-    if (numberOfContours > 0)
+    if (numberOfContours >= 0)
     {
       // Simple glyph description
       status &= copy_subset(font, sub, glength - 10);
