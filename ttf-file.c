@@ -2681,7 +2681,10 @@ read_loca(ttf_t *font)			// I - Font
 
   // No, read it...
   if (seek_table(font, TTF_OFF_loca, 0, true) == 0)
+  {
+    TTF_DEBUG("read_loca: Seek failed.\n");
     return (false);
+  }
 
   if ((font->glyph_loca = (unsigned *)calloc(font->num_glyphs + 1, sizeof(unsigned))) == NULL)
     return (false);
@@ -2699,7 +2702,7 @@ read_loca(ttf_t *font)			// I - Font
       font->glyph_loca[i] = read_ulong(font);
   }
 
-  return (false);
+  return (true);
 }
 
 
@@ -3152,14 +3155,24 @@ update_glyphset(_ttf_subset_t  *sub,	// I - Subset buffer
 
 
   // Load the loca table so we know where each glyph is in the table...
+  TTF_DEBUG("update_glyphset: Loading loca table.\n");
+
   if (!read_loca(g->font))
+  {
+    TTF_DEBUG("update_glyphset: Failed to load loca table.\n");
     return (false);
+  }
 
   // Create a "composite" set we can work with...
   if ((comp = ttfGlyphsetCreate(g->font)) == NULL)
+  {
+    TTF_DEBUG("update_glyphset: Failed to create glyphset for %p.\n", g->font);
     return (false);
+  }
 
   // Loop through the set to find any composite glyphs...
+  TTF_DEBUG("update_glyphset: Scanning glyf table.\n");
+
   for (gid = g->min_gid, num_subset = 0; gid <= g->max_gid; gid ++)
   {
     // Skip glyphs we are not using or have already processed...
@@ -3170,6 +3183,7 @@ update_glyphset(_ttf_subset_t  *sub,	// I - Subset buffer
       continue;				// Already processed this glyph...
 
     // Add this glyph to the list of glyphs we have processed...
+    TTF_DEBUG("update_glyphset: Adding glyph ID %d.", gid);
     ttfGlyphsetAddGlyph(comp, gid);
 
     num_subset ++;
@@ -3243,6 +3257,8 @@ update_glyphset(_ttf_subset_t  *sub,	// I - Subset buffer
   }
 
   ttfGlyphsetDelete(comp);
+
+  TTF_DEBUG("update_glyphset: num_subset=%u\n", (unsigned)num_subset);
 
   if (num_subset == 0)
     return (false);
