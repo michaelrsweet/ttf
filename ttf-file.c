@@ -3364,14 +3364,12 @@ write_cmap(ttf_t         *font,		// I - Base font
   unsigned	length,			// Length of cmap table
 		groups_length;		// Length of CMap groups
   size_t	num_groups;		// Number of CMap groups
-  _ttf_off_cmap13_t *groups,		// CMap groups
+  _ttf_off_cmap12_t *groups,		// CMap groups
 		*group;			// Current CMap group
   size_t	num_cmap;		// Size of cmaps
   const int	*base_cmap;		// CMap of base font
   int		*sub_cmap;		// CMap of subset font
 
-
-  // TODO: Choose a different cmap format that is a bit more efficient...
 
   // Figure out which characters are part of this font...
   if ((base_cmap = ttfGetCMap(font, &num_cmap)) == NULL)
@@ -3396,7 +3394,7 @@ write_cmap(ttf_t         *font,		// I - Base font
 
   // Now build the groups.  Worst case we have "num_subset" groups, so allocate
   // the groups up front...
-  if ((groups = (_ttf_off_cmap13_t *)calloc(sub->num_subset, sizeof(_ttf_off_cmap13_t))) == NULL)
+  if ((groups = (_ttf_off_cmap12_t *)calloc(sub->num_subset, sizeof(_ttf_off_cmap12_t))) == NULL)
   {
     status = false;
     goto done;
@@ -3409,7 +3407,7 @@ write_cmap(ttf_t         *font,		// I - Base font
 
     for (j = i + 1; j < num_cmap; j ++)
     {
-      if (sub_cmap[j] != (sub_cmap[j - 1]))
+      if (sub_cmap[j] != (sub_cmap[j - 1] + 1))
       {
         j --;
         break;
@@ -3425,7 +3423,7 @@ write_cmap(ttf_t         *font,		// I - Base font
 
     group->startCharCode = i;
     group->endCharCode   = j;
-    group->glyphID       = sub_cmap[i];
+    group->startGlyphID  = sub_cmap[i];
 
     num_groups ++;
     group ++;
@@ -3442,11 +3440,11 @@ write_cmap(ttf_t         *font,		// I - Base font
 
   /* version */        status &= write_ushort(sub, 0);
   /* numTables */      status &= write_ushort(sub, 1);
-  /* platformID */     status &= write_ushort(sub, TTF_OFF_Unicode);
-  /* encodingID */     status &= write_ushort(sub, TTF_OFF_Unicode_Full);
+  /* platformID */     status &= write_ushort(sub, TTF_OFF_Windows);
+  /* encodingID */     status &= write_ushort(sub, TTF_OFF_Windows_Full);
   /* subtableOffset */ status &= write_ulong(sub, 12);
 
-  /* format */         status &= write_ushort(sub, 13);
+  /* format */         status &= write_ushort(sub, 12);
   /* reserved */       status &= write_ushort(sub, 0);
   /* length */         status &= write_ulong(sub, groups_length);
   /* language */       status &= write_ulong(sub, 0);
@@ -3456,7 +3454,7 @@ write_cmap(ttf_t         *font,		// I - Base font
   {
     /* startCharCode */ status &= write_ulong(sub, group->startCharCode);
     /* endCharCode */   status &= write_ulong(sub, group->endCharCode);
-    /* glyphID */       status &= write_ulong(sub, group->glyphID);
+    /* startGlyphID */  status &= write_ulong(sub, group->startGlyphID);
   }
 
   done:
