@@ -76,9 +76,11 @@
 #define TTF_OFF_Windows_Full	10	// Windows UCS-4/full repertoire encoding ID
 #define TTF_OFF_Windows_English 9	// Windows English language ID base
 
+// Name IDs
 #define TTF_OFF_Copyright	0	// Copyright naming string
 #define TTF_OFF_FontFamily	1	// Font family naming string ("Arial")
 #define TTF_OFF_FontSubfamily	2	// Font sub-family naming string ("Bold")
+#define TTF_OFF_UniqueID	3	// Unique font identifier
 #define TTF_OFF_FontFullName	4	// Font full name ("Arial Bold")
 #define TTF_OFF_FontVersion	5	// Font version number
 #define TTF_OFF_PostScriptName	6	// Font PostScript name
@@ -156,10 +158,13 @@ struct _ttf_s
   _ttf_off_table_t table;		// Offset table
   _ttf_off_names_t names;		// Names
   size_t	num_fonts;		// Number of fonts in this file
-  char		*copyright;		// Copyright string
-  char		*family;		// Font family string
-  char		*postscript_name;	// PostScript name string
-  char		*version;		// Font version string
+  char		*copyright,		// Copyright string
+		*family,		// Font family string
+		*sub_family,		// Font sub-family
+		*unique_id,		// Font unique ID
+		*full_name,		// Font full name
+		*version,		// Font version string
+		*postscript_name;	// PostScript name string
   bool		is_fixed;		// Is this a fixed-width font?
   int		max_char,		// Last character in font
 		min_char;		// First character in font
@@ -621,8 +626,11 @@ ttfDelete(ttf_t *font)			// I - Font
   // Free all memory used...
   free(font->copyright);
   free(font->family);
-  free(font->postscript_name);
+  free(font->sub_family);
+  free(font->unique_id);
+  free(font->full_name);
   free(font->version);
+  free(font->postscript_name);
 
   free(font->table.entries);
   free(font->names.names);
@@ -1491,8 +1499,11 @@ create_font(const char   *filename,	// I - Filename or `NULL`
   // Copy key font meta data strings...
   font->copyright       = copy_name(font, TTF_OFF_Copyright);
   font->family          = copy_name(font, TTF_OFF_FontFamily);
-  font->postscript_name = copy_name(font, TTF_OFF_PostScriptName);
+  font->sub_family      = copy_name(font, TTF_OFF_FontSubfamily);
+  font->unique_id       = copy_name(font, TTF_OFF_UniqueID);
+  font->full_name       = copy_name(font, TTF_OFF_FontFullName);
   font->version         = copy_name(font, TTF_OFF_FontVersion);
+  font->postscript_name = copy_name(font, TTF_OFF_PostScriptName);
 
   if (read_post(font, &post))
   {
@@ -3836,19 +3847,22 @@ write_name(ttf_t         *font,		// I - Base font
 		storage_size;		// Size of name storage
   int		i,			// Looping var
 		num_names = 0;		// Number of names
-  const char	*names[4],		// Names
+  const char	*names[7],		// Names
 		*nameptr;		// Pointer into name
-  int		nids[4];		// Name IDs
-  unsigned	offsets[4],		// Offsets to each name
-		lengths[4];		// Lengths of each name
+  int		nids[7];		// Name IDs
+  unsigned	offsets[7],		// Offsets to each name
+		lengths[7];		// Lengths of each name
 
 
-  // We want to store 4 names using the version 0 format:
+  // We want to store up to 7 names using the version 0 format:
   //
   // Copyright
   // Font Family
+  // Font Sub-Family
+  // Unique ID
+  // Font Full Name
   // Font Version
-  // PostScript name
+  // PostScript Name
   //
   // All are stored as Windows English strings
 
@@ -3866,6 +3880,27 @@ write_name(ttf_t         *font,		// I - Base font
   {
     names[num_names] = font->family;
     nids[num_names]  = TTF_OFF_FontFamily;
+    num_names ++;
+  }
+
+  if (font->sub_family)
+  {
+    names[num_names] = font->sub_family;
+    nids[num_names]  = TTF_OFF_FontSubfamily;
+    num_names ++;
+  }
+
+  if (font->unique_id)
+  {
+    names[num_names] = font->unique_id;
+    nids[num_names]  = TTF_OFF_UniqueID;
+    num_names ++;
+  }
+
+  if (font->full_name)
+  {
+    names[num_names] = font->full_name;
+    nids[num_names]  = TTF_OFF_FontFullName;
     num_names ++;
   }
 
