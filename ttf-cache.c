@@ -38,9 +38,9 @@ typedef struct _ttf_cfont_s		// Cached font
   char		*filename,		// Filename or URL
 		*family;		// Family
   unsigned	idx;			// Index inside collection
-  int		stretch:5;		// Stretch
-  int		style:3;		// Style
-  int		weight:11;		// Weight
+  signed	stretch:5;		// Stretch
+  signed	style:3;		// Style
+  signed	weight:11;		// Weight
   unsigned	family_class:12;	// Family class
   unsigned	is_fixed_pitch:1;	// Fixed-pitch/monospace?
 } _ttf_cfont_t;
