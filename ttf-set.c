@@ -3,7 +3,7 @@
 //
 // https://www.msweet.org/ttf
 //
-// Copyright © 2026 by Michael R Sweet.
+// Copyright © 2026-2027 by Michael R Sweet.
 //
 // Licensed under Apache License v2.0.  See the file "LICENSE" for more
 // information.
@@ -52,6 +52,29 @@ ttfGlyphsetAdd(ttf_glyphset_t *res,	// O - Result set
     res->max_gid = b->max_gid;
 
   return (ret);
+}
+
+
+//
+// 'ttfGlyphsetAddChar() - Add a single Unicode character to the glyph set.
+//
+
+void
+ttfGlyphsetAddChar(ttf_glyphset_t *g,	// I - Glyph set
+                   int            ch)	// I - Unicode character
+{
+  const int	*cmap;			// CMap entries
+  size_t	num_cmap;		// Number of CMap entries
+  int		gid;			// Glyph ID
+
+
+  if (!g || ch < 0 || ch >= ttfGetMaxChar(g->font))
+    return;
+
+  cmap = ttfGetCMap(g->font, &num_cmap);
+
+  if ((gid = cmap[ch]) >= 0)
+    ttfGlyphsetAddGlyph(g, gid);
 }
 
 

@@ -3,7 +3,7 @@
 //
 // https://www.msweet.org/ttf
 //
-// Copyright © 2018-2026 by Michael R Sweet.
+// Copyright © 2018-2027 by Michael R Sweet.
 //
 // Licensed under Apache License v2.0.  See the file "LICENSE" for more
 // information.
@@ -14,10 +14,28 @@
 
 
 //
+// Implementation notes:
+//
+// - Subset identifiers are currently based on approximately the low 29 bits
+//   of the current system time in seconds.  Conceptually this could be a
+//   problem if you need to generate multiple subsets of the same font in the
+//   same second.
+// - Vertical fonts are not currently supported; this isn't a big job, I just
+//   haven't found a lot of fonts to test with and still need to plumb PDFio
+//   and HTMLCSS to support it.
+// - Variations are basically ignored for now - I don't see how to select a
+//   variation in PDF, but conceptually I could add an API that generates a
+//   subset with the variation changes applied to the base font?
+// - Any layout-related tables are stripped from subset fonts.
+// - The maximum size of an subset font is limited by the `TTF_MAX_SUBSET`
+//   constant.
+//
+
+//
 // Limits...
 //
 
-#define TTF_MAX_SUBSET	134217728	// Maximum size of subset font (128MB)
+#define TTF_MAX_SUBSET	33554432	// Maximum size of subset font (32MB)
 
 
 //
@@ -34,7 +52,7 @@
 #define TTF_OFF_cvt	0x63767420	// Control Value Table (REQ)
 #define TTF_OFF_fpgm	0x6670676d	// Font Program (REQ)
 #define TTF_OFF_fvar	0x66766172	// Font Variations Table (TBD)
-#define TTF_OFF_gasp	0x67617370	// Grid-fitting and Scan-conversion Procedure Table (TBD)
+#define TTF_OFF_gasp	0x67617370	// Grid-fitting and Scan-conversion Procedure Table
 #define TTF_OFF_GDEF	0x47444546	// Glyph Definition Table (TBD, updated for subsets)
 #define TTF_OFF_glyf	0x676c7966	// Glyph Table (REQ, updated for subsets)
 #define TTF_OFF_GPOS	0x47504f53	// Glyph Positioning Table (TBD, updated for subsets)
@@ -521,9 +539,9 @@ ttfCreateSubset(ttf_t          *font,	// I - Base font
       // Don't need kerning for subsets...
       continue;
     }
-    else if (current->tag != TTF_OFF_cmap && current->tag != TTF_OFF_COLR && current->tag != TTF_OFF_CPAL && current->tag != TTF_OFF_cvt && current->tag != TTF_OFF_fpgm && current->tag != TTF_OFF_glyf && current->tag != TTF_OFF_head && current->tag != TTF_OFF_hhea && current->tag != TTF_OFF_hmtx && current->tag != TTF_OFF_loca && current->tag != TTF_OFF_maxp && current->tag != TTF_OFF_name && current->tag != TTF_OFF_OS_2 && current->tag != TTF_OFF_post && current->tag != TTF_OFF_prep)
+    else if (current->tag != TTF_OFF_cmap && current->tag != TTF_OFF_COLR && current->tag != TTF_OFF_CPAL && current->tag != TTF_OFF_cvt && current->tag != TTF_OFF_fpgm && current->tag != TTF_OFF_gasp && current->tag != TTF_OFF_glyf && current->tag != TTF_OFF_head && current->tag != TTF_OFF_hhea && current->tag != TTF_OFF_hmtx && current->tag != TTF_OFF_loca && current->tag != TTF_OFF_maxp && current->tag != TTF_OFF_name && current->tag != TTF_OFF_OS_2 && current->tag != TTF_OFF_post && current->tag != TTF_OFF_prep)
     {
-      errorf(font, "WARNING: Ignoring '%c%c%c%c' table from base font.", current->tag >> 24, (current->tag >> 16) & 255, (current->tag >> 8) & 255, current->tag & 255);
+//      errorf(font, "WARNING: Ignoring '%c%c%c%c' table from base font.", current->tag >> 24, (current->tag >> 16) & 255, (current->tag >> 8) & 255, current->tag & 255);
       continue;
     }
     else if (num_tags > (sizeof(tags) / sizeof(tags[0])))

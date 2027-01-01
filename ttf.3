@@ -1,9 +1,9 @@
-.TH ttf 3 "ttf - functions" "2025-12-31" "ttf - functions"
+.TH ttf 3 "ttf - functions" "2027-01-01" "ttf - functions"
 .SH NAME
 ttf \- ttf - functions
 .SH Introduction
 .PP
-TTF is a simple C library for using TrueType and OpenType font files.
+TTF is a simple C library for using TrueType and OpenType font files. TTF supports basic horizontal layout and subsetting using Unicode (UTF\-8) or font\- specific encodings (like "Symbol"). Fonts can be loaded from files, in\-memory, or from system font collections.
 .SS Using the TTF Library
 .PP
 The TTF library has a single header file:
@@ -49,7 +49,7 @@ The error callback function ("err_cb") and data ("err_cbdata") allow you to spec
 .fi
 .SS Accessing System and User Fonts
 .PP
-TTF also provides a ttf_cache_t object representing a cache of available fonts. The [`ttfCacheCreate] function creates a cache of fonts that are provided by the operating system and/or installed by the user:
+TTF also provides a ttf_cache_t object representing a cache of available fonts. The ttfCacheCreate function creates a cache of fonts that are provided by the operating system and/or installed by the user:
 .nf
 
     ttf_cache_t *cache = ttfCacheCreate("my\-application\-name", /*err_cb*/NULL, /*err_cbdata*/NULL);
@@ -77,8 +77,83 @@ Once loaded, you can access the available fonts using the ttfCacheFind or ttfCac
 .B Note:
  Do not call ttfDelete on fonts obtained from the cache. Instead, call ttfCacheDelete to free all fonts in the cache.
 
+.SS Creating Font Subsets
+.PP
+TTF provides a simple "glyph set" subsetting API using the ttf_glyphset_t object. Start by creating an empty glyph set using the ttfGlyphsetCreate function:
+.nf
+
+    ttf_t *myfont;
+    ttf_glyphset_t *g = ttfGlyphsetCreate(font);
+.fi
+.PP
+Then pass Unicode characters (ttfGlyphsetAddChar) or UTF\-8 strings (ttfGlyphsetAddChars) to add the characters to the set of glyphs that need to be part of a subset font.
+.PP
+Finally, call ttfCreateSubset to create a subset font that can be embedded into a (PDF) document as needed:
+.nf
+
+    ttf_t *mysubset = ttfCreateSubset(myfont, g);
+.fi
+.PP
+The contents of the subset font can be accessed using the ttfGetData function.
+.PP
+When done, free the memory used by the subset font and glyph set using the ttfDelete and ttfGlyphsetDelete functions respectively:
+.nf
+
+    ttfGlyphsetDelete(g);
+    ttfDelete(mysubset);
+.fi
 
 .SH ENUMERATIONS
+.SS ttf_class_e
+Family class bit values
+.TP 5
+TTF_CLASS_CLARENDON_SERIFS
+.br
+Clarendon serifs
+.TP 5
+TTF_CLASS_FREEFORM_SERIFS
+.br
+Freeform serifs
+.TP 5
+TTF_CLASS_MODERN_SERIFS
+.br
+Modern serifs
+.TP 5
+TTF_CLASS_NONE
+.br
+No classification
+.TP 5
+TTF_CLASS_OLDSTYLE_SERIFS
+.br
+Old style serifs
+.TP 5
+TTF_CLASS_ORNAMENTALS
+.br
+Ornamentals
+.TP 5
+TTF_CLASS_SANS_SERIF
+.br
+Sans-serif
+.TP 5
+TTF_CLASS_SCRIPTS
+.br
+Scripts
+.TP 5
+TTF_CLASS_SLAB_SERIFS
+.br
+Slab serifs
+.TP 5
+TTF_CLASS_SYMBOLIC
+.br
+Symbolic
+.TP 5
+TTF_CLASS_TRANSITIONAL_SERIFS
+.br
+Transitional serifs
+.TP 5
+TTF_CLASS_UNSPEC
+.br
+Unspecified
 .SS ttf_stretch_e
 Font stretch
 .TP 5
@@ -262,6 +337,15 @@ const char * ttfCacheGetFamily (
     size_t n
 );
 .fi
+.SS ttfCacheGetFamilyClass
+Get the font family class at index N.
+.PP
+.nf
+ttf_class_t  ttfCacheGetFamilyClass (
+    ttf_cache_t *cache,
+    size_t n
+);
+.fi
 .SS ttfCacheGetFilename
 Get the font filename at index N.
 .PP
@@ -327,6 +411,38 @@ ttf_weight_t  ttfCacheGetWeight (
     size_t n
 );
 .fi
+.SS ttfCacheIsFixedPitch
+Returns whether the font at index N is fixed-pitch.
+.PP
+.nf
+bool  ttfCacheIsFixedPitch (
+    ttf_cache_t *cache,
+    size_t n
+);
+.fi
+.SS ttfCacheSearch
+Search the cache for fonts with the specified family class.
+.PP
+.nf
+ttf_cache_t * ttfCacheSearch (
+    ttf_cache_t *cache,
+    ttf_class_t family_class,
+    ttf_style_t style,
+    ttf_weight_t weight,
+    ttf_stretch_t stretch,
+    bool fixed_pitch
+);
+.fi
+.PP
+This function searches the cache for fonts matching the specified family
+class, style, weight, and stretch.  A family class of \fBTTF_CLASS_UNSPEC\fR
+matches all family classes, and \fBTTF_STYLE_UNSPEC\fR, \fBTTF_WEIGHT_UNSPEC\fR, and
+\fBTTF_STRETCH_UNSPEC\fR match any style, weight, or stretch.  If "fixed_pitch"
+is \fBtrue\fR, only monospace (fixed-pitch) fonts are returned.
+.PP
+The returned \fBttf_cache_t\fR object contains all matching fonts and must be
+freed using \fIttfCacheDelete\fR.  The fonts in the returned cache are
+managed by it and are lazily loaded as needed.
 .SS ttfContainsChar
 Test for the presence of a Unicode character in a font.
 .PP
@@ -420,6 +536,15 @@ message string, for example:
 
 .fi
 
+.SS ttfCreateSubset
+Create a subset of a font containing the glyph set.
+.PP
+.nf
+ttf_t * ttfCreateSubset (
+    ttf_t *font,
+    ttf_glyphset_t *g
+);
+.fi
 .SS ttfDelete
 Free all memory used for a font family object.
 .PP
@@ -449,6 +574,15 @@ ttf_rect_t * ttfGetBounds (
 This function gets the bounds of all characters in a font.  The "bounds"
 argument is a pointer to a \fBttf_rect_t\fR structure that will be filled with
 the limits for characters in the font scaled to a 1000x1000 unit square.
+.SS ttfGetCIDs
+Get the glyph to Unicode mapping table.
+.PP
+.nf
+const int * ttfGetCIDs (
+    ttf_t *font,
+    size_t *num_cids
+);
+.fi
 .SS ttfGetCMap
 Get the Unicode to glyph mapping table.
 .PP
@@ -472,6 +606,15 @@ Get the copyright text for a font.
 .nf
 const char * ttfGetCopyright (
     ttf_t *font
+);
+.fi
+.SS ttfGetData
+Get the in-memory data for a font, if any.
+.PP
+.nf
+const void * ttfGetData (
+    ttf_t *font,
+    size_t *data_size
 );
 .fi
 .SS ttfGetDescent
@@ -504,6 +647,22 @@ Get the family name of a font.
 .PP
 .nf
 const char * ttfGetFamily (
+    ttf_t *font
+);
+.fi
+.SS ttfGetFamilyClass
+Get the family class of a font.
+.PP
+.nf
+ttf_class_t  ttfGetFamilyClass (
+    ttf_t *font
+);
+.fi
+.SS ttfGetFilename
+Get the filename of the font, if available.
+.PP
+.nf
+const char * ttfGetFilename (
     ttf_t *font
 );
 .fi
@@ -617,6 +776,135 @@ int  ttfGetXHeight (
     ttf_t *font
 );
 .fi
+.SS ttfGlyphsetAdd
+Create the union of glyph sets.
+.PP
+.nf
+bool  ttfGlyphsetAdd (
+    ttf_glyphset_t *res,
+    ttf_glyphset_t *a,
+    ttf_glyphset_t *b
+);
+.fi
+.PP
+This function creates a new set containing the union of two sets
+(res = a | b).  The result is \fBtrue\fR if the result is not empty and \fBfalse\fR
+if it is empty.
+.SS ttfGlyphsetAddChar
+\'ttfGlyphsetAddChar() - Add a single Unicode character to the glyph set.
+.PP
+.nf
+void ttfGlyphsetAddChar (
+    ttf_glyphset_t *g,
+    int ch
+);
+.fi
+.SS ttfGlyphsetAddChars
+Scan a UTF-8 string and add the characters to the glyph set.
+.PP
+.nf
+void ttfGlyphsetAddChars (
+    ttf_glyphset_t *g,
+    const char *s
+);
+.fi
+.SS ttfGlyphsetAddGlyph
+Add a single glyph ID to a set.
+.PP
+.nf
+void ttfGlyphsetAddGlyph (
+    ttf_glyphset_t *g,
+    int gid
+);
+.fi
+.SS ttfGlyphsetClear
+Clear a glyph set.
+.PP
+.nf
+void ttfGlyphsetClear (
+    ttf_glyphset_t *g
+);
+.fi
+.SS ttfGlyphsetCopy
+Create a copy of a glyph set.
+.PP
+.nf
+ttf_glyphset_t * ttfGlyphsetCopy (
+    ttf_glyphset_t *g
+);
+.fi
+.SS ttfGlyphsetCreate
+Create an empty glyph set for the specified font.
+.PP
+.nf
+ttf_glyphset_t * ttfGlyphsetCreate (
+    ttf_t *font
+);
+.fi
+.PP
+This function creates a new empty glyph set for "font".
+.SS ttfGlyphsetDelete
+Free the glyph set.
+.PP
+.nf
+void ttfGlyphsetDelete (
+    ttf_glyphset_t *g
+);
+.fi
+.SS ttfGlyphsetIntersect
+Intersect two glyph sets.
+.PP
+.nf
+bool  ttfGlyphsetIntersect (
+    ttf_glyphset_t *res,
+    ttf_glyphset_t *a,
+    ttf_glyphset_t *b
+);
+.fi
+.PP
+This function creates a new glyph set consisting of the intersection between
+two sets (res = a & b).  The result is \fBtrue\fR if the result is not empty and
+\fBfalse\fR if it is empty.
+.SS ttfGlyphsetIsEmpty
+Return whether a glyph set is empty.
+.PP
+.nf
+bool  ttfGlyphsetIsEmpty (
+    ttf_glyphset_t *g
+);
+.fi
+.SS ttfGlyphsetIsEqual
+Return whether two glyph sets are equal.
+.PP
+.nf
+bool  ttfGlyphsetIsEqual (
+    ttf_glyphset_t *a,
+    ttf_glyphset_t *b
+);
+.fi
+.SS ttfGlyphsetIsPresent
+Return whether a glyph ID is present in a set.
+.PP
+.nf
+bool  ttfGlyphsetIsPresent (
+    ttf_glyphset_t *g,
+    int gid
+);
+.fi
+.SS ttfGlyphsetRemove
+Remove items from a glyph set.
+.PP
+.nf
+bool  ttfGlyphsetRemove (
+    ttf_glyphset_t *res,
+    ttf_glyphset_t *a,
+    ttf_glyphset_t *b
+);
+.fi
+.PP
+This function creates a new glyph set containing characters present in the
+first set but not in the second set (res = a & ~b).  The result is \fBtrue\fR if
+the result is not empty and \fBfalse\fR if it is empty.
 .SS ttfIsFixedPitch
 Determine whether a font is fixedpitch.
 .PP
@@ -645,11 +933,23 @@ Font cache
 .nf
 typedef struct _ttf_cache_s ttf_cache_t;
 .fi
+.SS ttf_class_t
+Family class bit values
+.PP
+.nf
+typedef enum ttf_class_e ttf_class_t;
+.fi
 .SS ttf_err_cb_t
 Font error callback
 .PP
 .nf
 typedef void(*)(void *data, const char *message) ttf_err_cb_t;
+.fi
+.SS ttf_glyphset_t
+Glyph set
+.PP
+.nf
+typedef struct _ttf_glyphset_s ttf_glyphset_t;
 .fi
 .SS ttf_rect_t
 Bounding rectangle
@@ -686,4 +986,4 @@ typedef enum ttf_weight_e ttf_weight_t;
 Michael R Sweet
 .SH COPYRIGHT
 .PP
-Copyright (c) 2018-2025 by Michael R Sweet
+Copyright (c) 2018-2027 by Michael R Sweet

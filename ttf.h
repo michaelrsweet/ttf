@@ -3,7 +3,7 @@
 //
 // https://www.msweet.org/ttf
 //
-// Copyright © 2018-2026 by Michael R Sweet.
+// Copyright © 2018-2027 by Michael R Sweet.
 //
 // Licensed under Apache License v2.0.  See the file "LICENSE" for more
 // information.
@@ -166,6 +166,7 @@ extern ttf_weight_t	ttfGetWeight(ttf_t *font);
 extern int		ttfGetXHeight(ttf_t *font);
 
 extern bool		ttfGlyphsetAdd(ttf_glyphset_t *res, ttf_glyphset_t *a, ttf_glyphset_t *b);
+extern void		ttfGlyphsetAddChar(ttf_glyphset_t *g, int ch);
 extern void		ttfGlyphsetAddChars(ttf_glyphset_t *g, const char *s);
 extern void		ttfGlyphsetAddGlyph(ttf_glyphset_t *g, int gid);
 extern void		ttfGlyphsetClear(ttf_glyphset_t *g);

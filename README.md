@@ -6,7 +6,10 @@ TTF - TrueType/OpenType Font Library
 [![Build Status](https://img.shields.io/github/actions/workflow/status/michaelrsweet/ttf/build.yml)](https://github.com/michaelrsweet/ttf/actions/workflows/build.yml)
 [![Coverity Scan Status](https://img.shields.io/coverity/scan/32614.svg)](https://scan.coverity.com/projects/michaelrsweet-ttf)
 
-TTF is a simple C library for using TrueType and OpenType font files.
+TTF is a simple C library for using TrueType and OpenType font files.  TTF
+supports basic horizontal layout and subsetting using Unicode (UTF-8) or font-
+specific encodings (like "Symbol").  Fonts can be loaded from files, in-memory,
+or from system font collections.
 
 
 Requirements
@@ -41,7 +44,7 @@ The "ttf.html" file contains some simple HTML documentation for the library.
 Legal Stuff
 -----------
 
-Copyright © 2018-2026 by Michael R Sweet.
+Copyright © 2018-2027 by Michael R Sweet.
 
 TTF is licensed under the Apache License Version 2.0 with an exception to
 allow linking against GPL2/LGPL2 software (like older versions of CUPS).  See
