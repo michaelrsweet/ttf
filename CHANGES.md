@@ -1,9 +1,11 @@
 Changes in TTF
 ==============
 
-v1.2.0 - YYYY-MM-DD
+v1.2.0 - 2027-01-01
 -------------------
 
+- Added `ttfCreateSubset` and `ttfGlyphsetXxx` functions to create subset fonts
+  (Issue #4)
 - Added `ttfCacheGetFamilyClass` and `ttfGetFamilyClass` functions to access
   the OS/2 family class metadata (Issue #10)
 - Added `ttfCacheIsFixedPitch` function to access the fixed pitch property of
@@ -11,6 +13,8 @@ v1.2.0 - YYYY-MM-DD
 - Added `ttfCacheSearch` function for finding groups of fonts (Issue #10)
 - Added tests for `ttfGetCMap`.
 - Added missing implementation of `ttfGetFilename`.
+- Added `ttfGetCIDs` function to access the glyph to Unicode character ID table.
+- Added `ttfGetData` function to access the contents of a font.
 - Updated the range limit check in `ttfGetWidth`.
 - Fixed range checking of font class value (Issue #15)
 - Fixed error handling for bad font unitsPerEm value (Issue #16)
