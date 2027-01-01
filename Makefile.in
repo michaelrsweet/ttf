@@ -3,7 +3,7 @@
 #
 #     https://github.com/michaelrsweet/ttf
 #
-# Copyright © 2018-2026 by Michael R Sweet.
+# Copyright © 2018-2027 by Michael R Sweet.
 #
 # Licensed under Apache License v2.0.  See the file "LICENSE" for more
 # information.
@@ -33,7 +33,7 @@ CODESIGN_IDENTITY =	-
 CPPFLAGS	=	'-DTTF_VERSION="$(TTF_VERSION)"' @CPPFLAGS@
 CSFLAGS		=	-s "$(CODESIGN_IDENTITY)" @CSFLAGS@ --timestamp
 DOCFLAGS	=	--author "Michael R Sweet" \
-			--copyright "Copyright (c) 2018-2026 by Michael R Sweet" \
+			--copyright "Copyright (c) 2018-2027 by Michael R Sweet" \
 			--docversion $(TTF_VERSION)
 DSOFLAGS	=	@DSOFLAGS@ $(CFLAGS)
 INSTALL		=	@INSTALL@
@@ -87,7 +87,8 @@ HEADERS		=	\
 			ttf.h
 LIBOBJS		=	\
 			ttf-cache.o \
-			ttf-file.o
+			ttf-file.o \
+			ttf-set.o
 OBJS		=	\
 			$(LIBOBJS) \
 			testttf.o

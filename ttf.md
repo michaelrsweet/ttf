@@ -1,7 +1,10 @@
 Introduction
 ============
 
-TTF is a simple C library for using TrueType and OpenType font files.
+TTF is a simple C library for using TrueType and OpenType font files.  TTF
+supports basic horizontal layout and subsetting using Unicode (UTF-8) or font-
+specific encodings (like "Symbol").  Fonts can be loaded from files, in-memory,
+or from system font collections.
 
 
 Using the TTF Library
@@ -66,7 +69,7 @@ Accessing System and User Fonts
 -------------------------------
 
 TTF also provides a `ttf_cache_t` object representing a cache of available
-fonts.  The [`ttfCacheCreate`] function creates a cache of fonts that are
+fonts.  The [`ttfCacheCreate`](@@) function creates a cache of fonts that are
 provided by the operating system and/or installed by the user:
 
 ```c
@@ -96,3 +99,38 @@ for (i = 0; i < num_fonts; i ++)
 
 > **Note:** Do not call [`ttfDelete`](@@) on fonts obtained from the cache.
 > Instead, call [`ttfCacheDelete`](@@) to free all fonts in the cache.
+
+
+Creating Font Subsets
+---------------------
+
+TTF provides a simple "glyph set" subsetting API using the `ttf_glyphset_t`
+object.  Start by creating an empty glyph set using the
+[`ttfGlyphsetCreate`](@@) function:
+
+```c
+ttf_t *myfont;
+ttf_glyphset_t *g = ttfGlyphsetCreate(font);
+```
+
+Then pass Unicode characters ([`ttfGlyphsetAddChar`](@@)) or UTF-8 strings
+([`ttfGlyphsetAddChars`](@@)) to add the characters to the set of glyphs that
+need to be part of a subset font.
+
+Finally, call [`ttfCreateSubset`](@@) to create a subset font that can be
+embedded into a (PDF) document as needed:
+
+```c
+ttf_t *mysubset = ttfCreateSubset(myfont, g);
+```
+
+The contents of the subset font can be accessed using the [`ttfGetData`](@@)
+function.
+
+When done, free the memory used by the subset font and glyph set using the
+[`ttfDelete`](@@) and [`ttfGlyphsetDelete`](@@) functions respectively:
+
+```c
+ttfGlyphsetDelete(g);
+ttfDelete(mysubset);
+```

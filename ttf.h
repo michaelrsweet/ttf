@@ -3,7 +3,7 @@
 //
 // https://www.msweet.org/ttf
 //
-// Copyright © 2018-2026 by Michael R Sweet.
+// Copyright © 2018-2027 by Michael R Sweet.
 //
 // Licensed under Apache License v2.0.  See the file "LICENSE" for more
 // information.
@@ -24,6 +24,7 @@ extern "C" {
 //
 
 #  define TTF_FONT_MAX_CHAR	0x110000// Maximum number of character values
+#  define TTF_FONT_MAX_GLYPHS	65536	// Maximum number of glyphs in a font
 #  define TTF_FONT_MAX_GROUPS	65536	// Maximum number of sub-groups
 #  define TTF_FONT_MAX_KERNING	262144	// Maximum number of kerning pairs
 #  define TTF_FONT_MAX_NAMES	16777216// Maximum size of names table we support
@@ -40,6 +41,9 @@ typedef struct _ttf_cache_s ttf_cache_t;
 
 typedef void (*ttf_err_cb_t)(void *data, const char *message);
 				// Font error callback
+
+typedef struct _ttf_glyphset_s ttf_glyphset_t;
+				// Glyph set
 
 typedef enum ttf_stretch_e	// Font stretch
 {
@@ -132,14 +136,17 @@ extern bool		ttfContainsChar(ttf_t *font, int ch);
 extern bool		ttfContainsChars(ttf_t *font, const char *s);
 extern ttf_t		*ttfCreate(const char *filename, size_t idx, ttf_err_cb_t err_cb, void *err_data);
 extern ttf_t		*ttfCreateData(const void *data, size_t data_size, size_t idx, ttf_err_cb_t err_cb, void *err_data);
+extern ttf_t		*ttfCreateSubset(ttf_t *ttf, ttf_glyphset_t *g);
 
 extern void		ttfDelete(ttf_t *font);
 
 extern int		ttfGetAscent(ttf_t *font);
 extern ttf_rect_t	*ttfGetBounds(ttf_t *font, ttf_rect_t *bounds);
+extern const int	*ttfGetCIDs(ttf_t *font, size_t *num_cids);
 extern const int	*ttfGetCMap(ttf_t *font, size_t *num_cmap);
 extern int		ttfGetCapHeight(ttf_t *font);
 extern const char	*ttfGetCopyright(ttf_t *font);
+extern const void	*ttfGetData(ttf_t *font, size_t *data_size);
 extern int		ttfGetDescent(ttf_t *font);
 extern ttf_rect_t	*ttfGetExtents(ttf_t *font, float size, const char *s, ttf_rect_t *extents);
 extern const char	*ttfGetFamily(ttf_t *font);
@@ -157,6 +164,20 @@ extern const char	*ttfGetVersion(ttf_t *font);
 extern int		ttfGetWidth(ttf_t *font, int ch);
 extern ttf_weight_t	ttfGetWeight(ttf_t *font);
 extern int		ttfGetXHeight(ttf_t *font);
+
+extern bool		ttfGlyphsetAdd(ttf_glyphset_t *res, ttf_glyphset_t *a, ttf_glyphset_t *b);
+extern void		ttfGlyphsetAddChar(ttf_glyphset_t *g, int ch);
+extern void		ttfGlyphsetAddChars(ttf_glyphset_t *g, const char *s);
+extern void		ttfGlyphsetAddGlyph(ttf_glyphset_t *g, int gid);
+extern void		ttfGlyphsetClear(ttf_glyphset_t *g);
+extern ttf_glyphset_t	*ttfGlyphsetCopy(ttf_glyphset_t *g);
+extern ttf_glyphset_t	*ttfGlyphsetCreate(ttf_t *font);
+extern void		ttfGlyphsetDelete(ttf_glyphset_t *g);
+extern bool		ttfGlyphsetIntersect(ttf_glyphset_t *res, ttf_glyphset_t *a, ttf_glyphset_t *b);
+extern bool		ttfGlyphsetIsEmpty(ttf_glyphset_t *g);
+extern bool		ttfGlyphsetIsEqual(ttf_glyphset_t *a, ttf_glyphset_t *b);
+extern bool		ttfGlyphsetIsPresent(ttf_glyphset_t *g, int gid);
+extern bool		ttfGlyphsetRemove(ttf_glyphset_t *res, ttf_glyphset_t *a, ttf_glyphset_t *b);
 
 extern bool		ttfIsFixedPitch(ttf_t *font);
 

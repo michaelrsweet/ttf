@@ -26,6 +26,7 @@
 #  include <stdio.h>
 #  include <stdlib.h>
 #  include <stdarg.h>
+#  include <stdint.h>
 #  include <string.h>
 #  include <ctype.h>
 #  include <fcntl.h>
@@ -94,4 +95,20 @@ typedef __int64 ssize_t;		// POSIX type not present on Windows... @private@
 #  else
 #    define TTF_FORMAT_ARGS(a,b)
 #  endif // __has_extension || __GNUC__
+
+
+//
+// Private types...
+//
+
+struct _ttf_glyphset_s			// Private glyph set structure
+{
+  ttf_t		*font;			// Font associated with glyphs
+  int		min_gid,		// Minimum glyph ID
+		max_gid;		// Maximum glyph ID
+  uint8_t	set[TTF_FONT_MAX_GLYPHS / 8];
+					// Bitmask of glyphs
+};
+
+
 #endif // !TTF_PRIVATE_H

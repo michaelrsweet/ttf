@@ -1,13 +1,13 @@
 <!DOCTYPE html>
 <html lang="en-US">
 <head>
-<title>TTF v1.1.0 Manual</title>
+<title>TTF v1.2.0 Manual</title>
 <meta http-equiv="Content-Type" content="text/html;charset=utf-8">
 <meta name="generator" content="codedoc v3.8">
 <meta name="author" content="Michael R Sweet">
 <meta name="language" content="en-US">
-<meta name="copyright" content="Copyright © 2018-2025 by Michael R Sweet">
-<meta name="version" content="1.1.0">
+<meta name="copyright" content="Copyright © 2018-2027 by Michael R Sweet">
+<meta name="version" content="1.2.0">
 <style type="text/css"><!--
 body {
   background: white;
@@ -269,9 +269,9 @@ span.string {
 <body>
 <div class="header">
 <p><img class="title" src="ttf-512.png"></p>
-<h1 class="title">TTF v1.1.0 Manual</h1>
+<h1 class="title">TTF v1.2.0 Manual</h1>
 <p>Michael R Sweet</p>
-<p>Copyright © 2018-2025 by Michael R Sweet</p>
+<p>Copyright © 2018-2027 by Michael R Sweet</p>
 </div>
 <div class="contents">
 <h2 class="title">Contents</h2>
@@ -280,6 +280,7 @@ span.string {
 <li><a href="#using-the-ttf-library">Using the TTF Library</a></li>
 <li><a href="#opening-fonts">Opening Fonts</a></li>
 <li><a href="#accessing-system-and-user-fonts">Accessing System and User Fonts</a></li>
+<li><a href="#creating-font-subsets">Creating Font Subsets</a></li>
 </ul></li>
 <li><a href="#FUNCTIONS">Functions</a><ul class="subcontents">
 <li><a href="#ttfCacheAdd">ttfCacheAdd</a></li>
@@ -301,16 +302,20 @@ span.string {
 <li><a href="#ttfContainsChars">ttfContainsChars</a></li>
 <li><a href="#ttfCreate">ttfCreate</a></li>
 <li><a href="#ttfCreateData">ttfCreateData</a></li>
+<li><a href="#ttfCreateSubset">ttfCreateSubset</a></li>
 <li><a href="#ttfDelete">ttfDelete</a></li>
 <li><a href="#ttfGetAscent">ttfGetAscent</a></li>
 <li><a href="#ttfGetBounds">ttfGetBounds</a></li>
+<li><a href="#ttfGetCIDs">ttfGetCIDs</a></li>
 <li><a href="#ttfGetCMap">ttfGetCMap</a></li>
 <li><a href="#ttfGetCapHeight">ttfGetCapHeight</a></li>
 <li><a href="#ttfGetCopyright">ttfGetCopyright</a></li>
+<li><a href="#ttfGetData">ttfGetData</a></li>
 <li><a href="#ttfGetDescent">ttfGetDescent</a></li>
 <li><a href="#ttfGetExtents">ttfGetExtents</a></li>
 <li><a href="#ttfGetFamily">ttfGetFamily</a></li>
 <li><a href="#ttfGetFamilyClass">ttfGetFamilyClass</a></li>
+<li><a href="#ttfGetFilename">ttfGetFilename</a></li>
 <li><a href="#ttfGetItalicAngle">ttfGetItalicAngle</a></li>
 <li><a href="#ttfGetKernedExtents">ttfGetKernedExtents</a></li>
 <li><a href="#ttfGetMaxChar">ttfGetMaxChar</a></li>
@@ -323,12 +328,26 @@ span.string {
 <li><a href="#ttfGetWeight">ttfGetWeight</a></li>
 <li><a href="#ttfGetWidth">ttfGetWidth</a></li>
 <li><a href="#ttfGetXHeight">ttfGetXHeight</a></li>
+<li><a href="#ttfGlyphsetAdd">ttfGlyphsetAdd</a></li>
+<li><a href="#ttfGlyphsetAddChar">ttfGlyphsetAddChar</a></li>
+<li><a href="#ttfGlyphsetAddChars">ttfGlyphsetAddChars</a></li>
+<li><a href="#ttfGlyphsetAddGlyph">ttfGlyphsetAddGlyph</a></li>
+<li><a href="#ttfGlyphsetClear">ttfGlyphsetClear</a></li>
+<li><a href="#ttfGlyphsetCopy">ttfGlyphsetCopy</a></li>
+<li><a href="#ttfGlyphsetCreate">ttfGlyphsetCreate</a></li>
+<li><a href="#ttfGlyphsetDelete">ttfGlyphsetDelete</a></li>
+<li><a href="#ttfGlyphsetIntersect">ttfGlyphsetIntersect</a></li>
+<li><a href="#ttfGlyphsetIsEmpty">ttfGlyphsetIsEmpty</a></li>
+<li><a href="#ttfGlyphsetIsEqual">ttfGlyphsetIsEqual</a></li>
+<li><a href="#ttfGlyphsetIsPresent">ttfGlyphsetIsPresent</a></li>
+<li><a href="#ttfGlyphsetRemove">ttfGlyphsetRemove</a></li>
 <li><a href="#ttfIsFixedPitch">ttfIsFixedPitch</a></li>
 </ul></li>
 <li><a href="#TYPES">Data Types</a><ul class="subcontents">
 <li><a href="#ttf_cache_t">ttf_cache_t</a></li>
 <li><a href="#ttf_class_t">ttf_class_t</a></li>
 <li><a href="#ttf_err_cb_t">ttf_err_cb_t</a></li>
+<li><a href="#ttf_glyphset_t">ttf_glyphset_t</a></li>
 <li><a href="#ttf_rect_t">ttf_rect_t</a></li>
 <li><a href="#ttf_stretch_t">ttf_stretch_t</a></li>
 <li><a href="#ttf_style_t">ttf_style_t</a></li>
@@ -348,7 +367,7 @@ span.string {
 </div>
 <div class="body">
 <h2 class="title" id="introduction">Introduction</h2>
-<p>TTF is a simple C library for using TrueType and OpenType font files.</p>
+<p>TTF is a simple C library for using TrueType and OpenType font files. TTF supports basic horizontal layout and subsetting using Unicode (UTF-8) or font- specific encodings (like &quot;Symbol&quot;). Fonts can be loaded from files, in-memory, or from system font collections.</p>
 <h3 class="title" id="using-the-ttf-library">Using the TTF Library</h3>
 <p>The TTF library has a single header file:</p>
 <pre><code class="language-c"><span class="directive">#include &lt;ttf.h&gt;</span>
@@ -377,7 +396,7 @@ my_error_cb(<span class="reserved">void</span> *err_cbdata, <span class="reserve
 }
 </code></pre>
 <h3 class="title" id="accessing-system-and-user-fonts">Accessing System and User Fonts</h3>
-<p>TTF also provides a <code>ttf_cache_t</code> object representing a cache of available fonts. The [`ttfCacheCreate] function creates a cache of fonts that are provided by the operating system and/or installed by the user:</p>
+<p>TTF also provides a <code>ttf_cache_t</code> object representing a cache of available fonts. The <a href="#ttfCacheCreate"><code>ttfCacheCreate</code></a> function creates a cache of fonts that are provided by the operating system and/or installed by the user:</p>
 <pre><code class="language-c">ttf_cache_t *cache = ttfCacheCreate(<span class="string">&quot;my-application-name&quot;</span>, <span class="comment">/*err_cb*/</span>NULL, <span class="comment">/*err_cbdata*/</span>NULL);
 </code></pre>
 <p>The error callback function and data are the same as you would provide to the <a href="#ttfCreate"><code>ttfCreate</code></a> or <a href="#ttfCreateData"><code>ttfCreateData</code></a> functions.</p>
@@ -398,6 +417,20 @@ size_t i, num_fonts = ttfCacheGetNumFonts(cache);
 <blockquote>
 <p><strong>Note:</strong> Do not call <a href="#ttfDelete"><code>ttfDelete</code></a> on fonts obtained from the cache. Instead, call <a href="#ttfCacheDelete"><code>ttfCacheDelete</code></a> to free all fonts in the cache.</p>
 </blockquote>
+<h3 class="title" id="creating-font-subsets">Creating Font Subsets</h3>
+<p>TTF provides a simple &quot;glyph set&quot; subsetting API using the <code>ttf_glyphset_t</code> object. Start by creating an empty glyph set using the <a href="#ttfGlyphsetCreate"><code>ttfGlyphsetCreate</code></a> function:</p>
+<pre><code class="language-c">ttf_t *myfont;
+ttf_glyphset_t *g = ttfGlyphsetCreate(font);
+</code></pre>
+<p>Then pass Unicode characters (<a href="#ttfGlyphsetAddChar"><code>ttfGlyphsetAddChar</code></a>) or UTF-8 strings (<a href="#ttfGlyphsetAddChars"><code>ttfGlyphsetAddChars</code></a>) to add the characters to the set of glyphs that need to be part of a subset font.</p>
+<p>Finally, call <a href="#ttfCreateSubset"><code>ttfCreateSubset</code></a> to create a subset font that can be embedded into a (PDF) document as needed:</p>
+<pre><code class="language-c">ttf_t *mysubset = ttfCreateSubset(myfont, g);
+</code></pre>
+<p>The contents of the subset font can be accessed using the <a href="#ttfGetData"><code>ttfGetData</code></a> function.</p>
+<p>When done, free the memory used by the subset font and glyph set using the <a href="#ttfDelete"><code>ttfDelete</code></a> and <a href="#ttfGlyphsetDelete"><code>ttfGlyphsetDelete</code></a> functions respectively:</p>
+<pre><code class="language-c">ttfGlyphsetDelete(g);
+ttfDelete(mysubset);
+</code></pre>
 <h2 class="title"><a id="FUNCTIONS">Functions</a></h2>
 <h3 class="function"><a id="ttfCacheAdd">ttfCacheAdd</a></h3>
 <p class="description">Add a font to the cache.</p>
@@ -625,19 +658,26 @@ size_t ttfCacheGetNumFonts(<a href="#ttf_cache_t">ttf_cache_t</a> *cache);</p>
 <tr><th>family_class</th>
 <td class="description">Family class or <code>TTF_CLASS_UNSPEC</code> to match all</td></tr>
 <tr><th>style</th>
-<td class="description">Font style or <code>TTF_STYLE_UNSPEC</code> to match all</td></tr>
+<td class="description">Font style or <code>TTF_STYLE_UNSPEC</code></td></tr>
 <tr><th>weight</th>
-<td class="description">Font weight or <code>TTF_WEIGHT_UNSPEC</code> to match all</td></tr>
+<td class="description">Font weight or <code>TTF_WEIGHT_UNSPEC</code></td></tr>
 <tr><th>stretch</th>
-<td class="description">Font stretch or <code>TTF_STRETCH_UNSPEC</code> to match all</td></tr>
+<td class="description">Font stretch or <code>TTF_STRETCH_UNSPEC</code></td></tr>
 <tr><th>fixed_pitch</th>
-<td class="description"><code>true</code> to only return fixed-pitch (monospace) fonts</td></tr>
+<td class="description"><code>true</code> for monospace fonts only</td></tr>
 </tbody></table>
 <h4 class="returnvalue">Return Value</h4>
-<p class="description">Cache of matching fonts or <code>NULL</code> if none found</p>
+<p class="description">Matching fonts or <code>NULL</code> if none</p>
 <h4 class="discussion">Discussion</h4>
-<p class="discussion">This function searches the cache for all fonts matching the specified family class, style, weight, stretch, and fixed-pitch requirements.  A family class of <code>TTF_CLASS_UNSPEC</code> matches all family classes, and <code>TTF_STYLE_UNSPEC</code>, <code>TTF_WEIGHT_UNSPEC</code>, and <code>TTF_STRETCH_UNSPEC</code> match any style, weight, or stretch.  If <code>fixed_pitch</code> is <code>true</code>, only monospace (fixed-pitch) fonts are returned.</p>
-<p class="discussion">The returned <code>ttf_cache_t</code> object contains all matching fonts and must be freed using <a href="#ttfCacheDelete">ttfCacheDelete</a>.  The fonts in the returned cache are lazily loaded as needed.</p>
+<p class="discussion">This function searches the cache for fonts matching the specified family
+class, style, weight, and stretch.  A family class of <code>TTF_CLASS_UNSPEC</code>
+matches all family classes, and <code>TTF_STYLE_UNSPEC</code>, <code>TTF_WEIGHT_UNSPEC</code>, and
+<code>TTF_STRETCH_UNSPEC</code> match any style, weight, or stretch.  If &quot;fixed_pitch&quot;
+is <code>true</code>, only monospace (fixed-pitch) fonts are returned.<br>
+<br>
+The returned <code>ttf_cache_t</code> object contains all matching fonts and must be
+freed using <a href="#ttfCacheDelete"><code>ttfCacheDelete</code></a>.  The fonts in the returned cache are
+managed by it and are lazily loaded as needed.</p>
 <h3 class="function"><a id="ttfContainsChar">ttfContainsChar</a></h3>
 <p class="description">Test for the presence of a Unicode character in a font.</p>
 <p class="code">
@@ -748,6 +788,19 @@ void my_err_cb(void *err_cbdata, const char *message)
 }
 </pre>
 </p>
+<h3 class="function"><a id="ttfCreateSubset">ttfCreateSubset</a></h3>
+<p class="description">Create a subset of a font containing the glyph set.</p>
+<p class="code">
+<a href="#ttf_t">ttf_t</a> *ttfCreateSubset(<a href="#ttf_t">ttf_t</a> *font, <a href="#ttf_glyphset_t">ttf_glyphset_t</a> *g);</p>
+<h4 class="parameters">Parameters</h4>
+<table class="list"><tbody>
+<tr><th>font</th>
+<td class="description">Base font</td></tr>
+<tr><th>g</th>
+<td class="description">Characters we need</td></tr>
+</tbody></table>
+<h4 class="returnvalue">Return Value</h4>
+<p class="description">Subset font or <code>NULL</code> on error</p>
 <h3 class="function"><a id="ttfDelete">ttfDelete</a></h3>
 <p class="description">Free all memory used for a font family object.</p>
 <p class="code">
@@ -785,6 +838,19 @@ void my_err_cb(void *err_cbdata, const char *message)
 <p class="discussion">This function gets the bounds of all characters in a font.  The &quot;bounds&quot;
 argument is a pointer to a <code>ttf_rect_t</code> structure that will be filled with
 the limits for characters in the font scaled to a 1000x1000 unit square.</p>
+<h3 class="function"><a id="ttfGetCIDs">ttfGetCIDs</a></h3>
+<p class="description">Get the glyph to Unicode mapping table.</p>
+<p class="code">
+<span class="reserved">const</span> <span class="reserved">int</span> *ttfGetCIDs(<a href="#ttf_t">ttf_t</a> *font, size_t *num_cids);</p>
+<h4 class="parameters">Parameters</h4>
+<table class="list"><tbody>
+<tr><th>font</th>
+<td class="description">Font</td></tr>
+<tr><th>num_cids</th>
+<td class="description">Number of entries in table</td></tr>
+</tbody></table>
+<h4 class="returnvalue">Return Value</h4>
+<p class="description">CID table</p>
 <h3 class="function"><a id="ttfGetCMap">ttfGetCMap</a></h3>
 <p class="description">Get the Unicode to glyph mapping table.</p>
 <p class="code">
@@ -820,6 +886,19 @@ the limits for characters in the font scaled to a 1000x1000 unit square.</p>
 </tbody></table>
 <h4 class="returnvalue">Return Value</h4>
 <p class="description">Copyright text</p>
+<h3 class="function"><a id="ttfGetData">ttfGetData</a></h3>
+<p class="description">Get the in-memory data for a font, if any.</p>
+<p class="code">
+<span class="reserved">const</span> <span class="reserved">void</span> *ttfGetData(<a href="#ttf_t">ttf_t</a> *font, size_t *data_size);</p>
+<h4 class="parameters">Parameters</h4>
+<table class="list"><tbody>
+<tr><th>font</th>
+<td class="description">Font</td></tr>
+<tr><th>data_size</th>
+<td class="description">Size of data</td></tr>
+</tbody></table>
+<h4 class="returnvalue">Return Value</h4>
+<p class="description">Data buffer or <code>NULL</code> if none</p>
 <h3 class="function"><a id="ttfGetDescent">ttfGetDescent</a></h3>
 <p class="description">Get the maximum depth of non-accented characters.</p>
 <p class="code">
@@ -876,6 +955,17 @@ values are scaled using the specified font size.</p>
 </tbody></table>
 <h4 class="returnvalue">Return Value</h4>
 <p class="description">Family class or <code>TTF_CLASS_UNSPEC</code></p>
+<h3 class="function"><a id="ttfGetFilename">ttfGetFilename</a></h3>
+<p class="description">Get the filename of the font, if available.</p>
+<p class="code">
+<span class="reserved">const</span> <span class="reserved">char</span> *ttfGetFilename(<a href="#ttf_t">ttf_t</a> *font);</p>
+<h4 class="parameters">Parameters</h4>
+<table class="list"><tbody>
+<tr><th>font</th>
+<td class="description">Font</td></tr>
+</tbody></table>
+<h4 class="returnvalue">Return Value</h4>
+<p class="description">Filename or <code>NULL</code> if it was loaded from memory</p>
 <h3 class="function"><a id="ttfGetItalicAngle">ttfGetItalicAngle</a></h3>
 <p class="description">Get the italic angle.</p>
 <p class="code">
@@ -1028,6 +1118,175 @@ size_t ttfGetNumFonts(<a href="#ttf_t">ttf_t</a> *font);</p>
 </tbody></table>
 <h4 class="returnvalue">Return Value</h4>
 <p class="description">Lowercase letter height in 1000ths</p>
+<h3 class="function"><a id="ttfGlyphsetAdd">ttfGlyphsetAdd</a></h3>
+<p class="description">Create the union of glyph sets.</p>
+<p class="code">
+<span class="reserved">bool</span> ttfGlyphsetAdd(<a href="#ttf_glyphset_t">ttf_glyphset_t</a> *res, <a href="#ttf_glyphset_t">ttf_glyphset_t</a> *a, <a href="#ttf_glyphset_t">ttf_glyphset_t</a> *b);</p>
+<h4 class="parameters">Parameters</h4>
+<table class="list"><tbody>
+<tr><th>res</th>
+<td class="description">Result set</td></tr>
+<tr><th>a</th>
+<td class="description">First set</td></tr>
+<tr><th>b</th>
+<td class="description">Second set</td></tr>
+</tbody></table>
+<h4 class="returnvalue">Return Value</h4>
+<p class="description"><code>true</code> if not empty, <code>false</code> if empty</p>
+<h4 class="discussion">Discussion</h4>
+<p class="discussion">This function creates a new set containing the union of two sets
+(res = a | b).  The result is <code>true</code> if the result is not empty and <code>false</code>
+if it is empty.</p>
+<h3 class="function"><a id="ttfGlyphsetAddChar">ttfGlyphsetAddChar</a></h3>
+<p class="description">'ttfGlyphsetAddChar() - Add a single Unicode character to the glyph set.</p>
+<p class="code">
+<span class="reserved">void</span> ttfGlyphsetAddChar(<a href="#ttf_glyphset_t">ttf_glyphset_t</a> *g, <span class="reserved">int</span> ch);</p>
+<h4 class="parameters">Parameters</h4>
+<table class="list"><tbody>
+<tr><th>g</th>
+<td class="description">Glyph set</td></tr>
+<tr><th>ch</th>
+<td class="description">Unicode character</td></tr>
+</tbody></table>
+<h3 class="function"><a id="ttfGlyphsetAddChars">ttfGlyphsetAddChars</a></h3>
+<p class="description">Scan a UTF-8 string and add the characters to the glyph set.</p>
+<p class="code">
+<span class="reserved">void</span> ttfGlyphsetAddChars(<a href="#ttf_glyphset_t">ttf_glyphset_t</a> *g, <span class="reserved">const</span> <span class="reserved">char</span> *s);</p>
+<h4 class="parameters">Parameters</h4>
+<table class="list"><tbody>
+<tr><th>g</th>
+<td class="description">Glyph set</td></tr>
+<tr><th>s</th>
+<td class="description">UTF-8 string of characters</td></tr>
+</tbody></table>
+<h3 class="function"><a id="ttfGlyphsetAddGlyph">ttfGlyphsetAddGlyph</a></h3>
+<p class="description">Add a single glyph ID to a set.</p>
+<p class="code">
+<span class="reserved">void</span> ttfGlyphsetAddGlyph(<a href="#ttf_glyphset_t">ttf_glyphset_t</a> *g, <span class="reserved">int</span> gid);</p>
+<h4 class="parameters">Parameters</h4>
+<table class="list"><tbody>
+<tr><th>g</th>
+<td class="description">Glyph set</td></tr>
+<tr><th>gid</th>
+<td class="description">Glyph ID (starts at 0)</td></tr>
+</tbody></table>
+<h3 class="function"><a id="ttfGlyphsetClear">ttfGlyphsetClear</a></h3>
+<p class="description">Clear a glyph set.</p>
+<p class="code">
+<span class="reserved">void</span> ttfGlyphsetClear(<a href="#ttf_glyphset_t">ttf_glyphset_t</a> *g);</p>
+<h4 class="parameters">Parameters</h4>
+<table class="list"><tbody>
+<tr><th>g</th>
+<td class="description">Glyph set</td></tr>
+</tbody></table>
+<h3 class="function"><a id="ttfGlyphsetCopy">ttfGlyphsetCopy</a></h3>
+<p class="description">Create a copy of a glyph set.</p>
+<p class="code">
+<a href="#ttf_glyphset_t">ttf_glyphset_t</a> *ttfGlyphsetCopy(<a href="#ttf_glyphset_t">ttf_glyphset_t</a> *g);</p>
+<h4 class="parameters">Parameters</h4>
+<table class="list"><tbody>
+<tr><th>g</th>
+<td class="description">Original glyph set</td></tr>
+</tbody></table>
+<h4 class="returnvalue">Return Value</h4>
+<p class="description">New glyph set</p>
+<h3 class="function"><a id="ttfGlyphsetCreate">ttfGlyphsetCreate</a></h3>
+<p class="description">Create an empty glyph set for the specified font.</p>
+<p class="code">
+<a href="#ttf_glyphset_t">ttf_glyphset_t</a> *ttfGlyphsetCreate(<a href="#ttf_t">ttf_t</a> *font);</p>
+<h4 class="parameters">Parameters</h4>
+<table class="list"><tbody>
+<tr><th>font</th>
+<td class="description">Font</td></tr>
+</tbody></table>
+<h4 class="returnvalue">Return Value</h4>
+<p class="description">New glyph set</p>
+<h4 class="discussion">Discussion</h4>
+<p class="discussion">This function creates a new empty glyph set for &quot;font&quot;.</p>
+<h3 class="function"><a id="ttfGlyphsetDelete">ttfGlyphsetDelete</a></h3>
+<p class="description">Free the glyph set.</p>
+<p class="code">
+<span class="reserved">void</span> ttfGlyphsetDelete(<a href="#ttf_glyphset_t">ttf_glyphset_t</a> *g);</p>
+<h4 class="parameters">Parameters</h4>
+<table class="list"><tbody>
+<tr><th>g</th>
+<td class="description">Glyph set</td></tr>
+</tbody></table>
+<h3 class="function"><a id="ttfGlyphsetIntersect">ttfGlyphsetIntersect</a></h3>
+<p class="description">Intersect two glyph sets.</p>
+<p class="code">
+<span class="reserved">bool</span> ttfGlyphsetIntersect(<a href="#ttf_glyphset_t">ttf_glyphset_t</a> *res, <a href="#ttf_glyphset_t">ttf_glyphset_t</a> *a, <a href="#ttf_glyphset_t">ttf_glyphset_t</a> *b);</p>
+<h4 class="parameters">Parameters</h4>
+<table class="list"><tbody>
+<tr><th>res</th>
+<td class="description">Result of intersection</td></tr>
+<tr><th>a</th>
+<td class="description">First set</td></tr>
+<tr><th>b</th>
+<td class="description">Second set</td></tr>
+</tbody></table>
+<h4 class="returnvalue">Return Value</h4>
+<p class="description"><code>true</code> if not empty, <code>false</code> if empty</p>
+<h4 class="discussion">Discussion</h4>
+<p class="discussion">This function creates a new glyph set consisting of the intersection between
+two sets (res = a &amp; b).  The result is <code>true</code> if the result is not empty and
+<code>false</code> if it is empty.</p>
+<h3 class="function"><a id="ttfGlyphsetIsEmpty">ttfGlyphsetIsEmpty</a></h3>
+<p class="description">Return whether a glyph set is empty.</p>
+<p class="code">
+<span class="reserved">bool</span> ttfGlyphsetIsEmpty(<a href="#ttf_glyphset_t">ttf_glyphset_t</a> *g);</p>
+<h4 class="parameters">Parameters</h4>
+<table class="list"><tbody>
+<tr><th>g</th>
+<td class="description">Glyph set</td></tr>
+</tbody></table>
+<h4 class="returnvalue">Return Value</h4>
+<p class="description"><code>true</code> if empty, <code>false</code> if not empty</p>
+<h3 class="function"><a id="ttfGlyphsetIsEqual">ttfGlyphsetIsEqual</a></h3>
+<p class="description">Return whether two glyph sets are equal.</p>
+<p class="code">
+<span class="reserved">bool</span> ttfGlyphsetIsEqual(<a href="#ttf_glyphset_t">ttf_glyphset_t</a> *a, <a href="#ttf_glyphset_t">ttf_glyphset_t</a> *b);</p>
+<h4 class="parameters">Parameters</h4>
+<table class="list"><tbody>
+<tr><th>a</th>
+<td class="description">First set</td></tr>
+<tr><th>b</th>
+<td class="description">Second set</td></tr>
+</tbody></table>
+<h4 class="returnvalue">Return Value</h4>
+<p class="description"><code>true</code> if equal, <code>false</code> if not equal</p>
+<h3 class="function"><a id="ttfGlyphsetIsPresent">ttfGlyphsetIsPresent</a></h3>
+<p class="description">Return whether a glyph ID is present in a set.</p>
+<p class="code">
+<span class="reserved">bool</span> ttfGlyphsetIsPresent(<a href="#ttf_glyphset_t">ttf_glyphset_t</a> *g, <span class="reserved">int</span> gid);</p>
+<h4 class="parameters">Parameters</h4>
+<table class="list"><tbody>
+<tr><th>g</th>
+<td class="description">Glyph set</td></tr>
+<tr><th>gid</th>
+<td class="description">Glyph ID/number starting at 0</td></tr>
+</tbody></table>
+<h4 class="returnvalue">Return Value</h4>
+<p class="description"><code>true</code> if glyph is in the set, <code>false</code> otherwise</p>
+<h3 class="function"><a id="ttfGlyphsetRemove">ttfGlyphsetRemove</a></h3>
+<p class="description">Remove items from a glyph set.</p>
+<p class="code">
+<span class="reserved">bool</span> ttfGlyphsetRemove(<a href="#ttf_glyphset_t">ttf_glyphset_t</a> *res, <a href="#ttf_glyphset_t">ttf_glyphset_t</a> *a, <a href="#ttf_glyphset_t">ttf_glyphset_t</a> *b);</p>
+<h4 class="parameters">Parameters</h4>
+<table class="list"><tbody>
+<tr><th>res</th>
+<td class="description">Result</td></tr>
+<tr><th>a</th>
+<td class="description">First set</td></tr>
+<tr><th>b</th>
+<td class="description">Second set</td></tr>
+</tbody></table>
+<h4 class="returnvalue">Return Value</h4>
+<p class="description"><code>true</code> if not empty, <code>false</code> if empty</p>
+<h4 class="discussion">Discussion</h4>
+<p class="discussion">This function creates a new glyph set containing characters present in the
+first set but not in the second set (res = a &amp; ~b).  The result is <code>true</code> if
+the result is not empty and <code>false</code> if it is empty.</p>
 <h3 class="function"><a id="ttfIsFixedPitch">ttfIsFixedPitch</a></h3>
 <p class="description">Determine whether a font is fixedpitch.</p>
 <p class="code">
@@ -1046,7 +1305,7 @@ size_t ttfGetNumFonts(<a href="#ttf_t">ttf_t</a> *font);</p>
 typedef struct _ttf_cache_s ttf_cache_t;
 </p>
 <h3 class="typedef"><a id="ttf_class_t">ttf_class_t</a></h3>
-<p class="description">Family class bitfield</p>
+<p class="description">Family class bit values</p>
 <p class="code">
 typedef enum <a href="#ttf_class_e">ttf_class_e</a> ttf_class_t;
 </p>
@@ -1054,6 +1313,11 @@ typedef enum <a href="#ttf_class_e">ttf_class_e</a> ttf_class_t;
 <p class="description">Font error callback</p>
 <p class="code">
 typedef void (*ttf_err_cb_t)(void *data, const char *message);
+</p>
+<h3 class="typedef"><a id="ttf_glyphset_t">ttf_glyphset_t</a></h3>
+<p class="description">Glyph set</p>
+<p class="code">
+typedef struct _ttf_glyphset_s ttf_glyphset_t;
 </p>
 <h3 class="typedef"><a id="ttf_rect_t">ttf_rect_t</a></h3>
 <p class="description">Bounding rectangle</p>
