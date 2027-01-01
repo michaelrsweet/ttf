@@ -590,10 +590,7 @@ ttfCreateSubset(ttf_t          *font,	// I - Base font
   TTF_DEBUG("ttfCreateSubset: data_size=%u\n", (unsigned)sub.data_size);
 
   if (!write_file_header(font, &sub))
-  {
-    free(sub.data);
     goto done;
-  }
 
   // Create a font from the data...
   if ((subfont = create_font(/*filename*/NULL, sub.data, sub.data_size, /*idx*/0, font->err_cb, font->err_cbdata)) != NULL)
@@ -3612,7 +3609,7 @@ write_glyf(ttf_t         *font,		// I - Base font
       // Simple glyph description
       status &= copy_subset(font, sub, glength - 10);
     }
-    else if (numberOfContours < 0)
+    else
     {
       // Compound glyph description
       unsigned	comp_flags;		// Component flags

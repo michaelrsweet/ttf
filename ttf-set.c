@@ -286,7 +286,7 @@ bool					// O - `true` if empty, `false` if not empty
 ttfGlyphsetIsEmpty(ttf_glyphset_t *g)	// I - Glyph set
 {
   if (g)
-    return (!g->set[0] && !memcmp(g->set, g->set + 1, sizeof(ttf_glyphset_t) - 1));
+    return (!g->set[0] && !memcmp(g->set, g->set + 1, sizeof(g->set) - 1));
   else
     return (true);
 }
